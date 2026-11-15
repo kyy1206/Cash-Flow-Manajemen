@@ -235,6 +235,37 @@ const ProfileSecurity = () => {
           </article>
         </section>
 
+        {user?.role === 'supervisor' && (
+          <section className="profile-security-authority" aria-labelledby="supervisor-authority-title">
+            <header>
+              <span className="profile-security-eyebrow">BATAS AKSES PERAN</span>
+              <h2 id="supervisor-authority-title">Wewenang Supervisor</h2>
+              <p>Akses pengawasan operasional tidak memberikan hak administrasi Owner.</p>
+            </header>
+            <div className="profile-security-authority-grid">
+              <article>
+                <strong className="allowed">Dapat dilakukan</strong>
+                <ul>
+                  <li>Mencatat transaksi pemasukan dan pengeluaran beserta bukti.</li>
+                  <li>Memvalidasi transaksi yang dicatat Staff.</li>
+                  <li>Menyetujui, menolak, atau meminta perbaikan pengajuan pengeluaran.</li>
+                  <li>Meninjau rekonsiliasi kas atau meminta hitung ulang.</li>
+                  <li>Mengajukan rekomendasi penyesuaian anggaran.</li>
+                </ul>
+              </article>
+              <article>
+                <strong className="restricted">Tidak dapat dilakukan</strong>
+                <ul>
+                  <li>Mengelola akun sumber dana, transfer, anggota, atau pengaturan usaha.</li>
+                  <li>Mencatat, membayar, atau menyelesaikan utang/piutang.</li>
+                  <li>Mengubah saldo kas melalui hasil review rekonsiliasi.</li>
+                  <li>Mengubah kebijakan approval atau mengelola akun Owner.</li>
+                </ul>
+              </article>
+            </div>
+          </section>
+        )}
+
         <div className="profile-security-columns">
           <div className="profile-security-column">
             <section className="profile-security-card">

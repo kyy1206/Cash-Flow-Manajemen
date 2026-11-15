@@ -55,7 +55,7 @@ Run `php artisan migrate` after updating the backend to create the notification 
 
 The authenticated `GET /api/reports?year=2026&month=10` endpoint returns the selected period's summary, all 12 monthly spending totals and budgets for the year, spending by category, and daily totals. Transactions are scoped to the signed-in user and only completed transactions are included.
 
-The authenticated `GET /api/notifications` endpoint returns the latest 30 notifications and an unread count. Budget alerts are generated at 50% and 80% of a monthly target or category allocation, and when spending exceeds 100%. Active subscription reminders are generated when a due date is within seven days. Repeated alerts for the same target and period are de-duplicated. Use `POST /api/notifications/{id}/read` to mark one notification read or `POST /api/notifications/read-all` to mark all of the signed-in user's notifications read.
+The authenticated `GET /api/notifications` endpoint returns up to 30 matching notifications, an unread count, and unfiltered per-category totals. The `category` filter accepts `all`, `approval`, `reconciliation`, `budget`, `subscription`, or `debt`. New and resubmitted cash reconciliations notify active Supervisors; pending expense requests also notify active Supervisors. Budget alerts are generated at 50% and 80% of a monthly target or category allocation, and when spending exceeds 100%. Active subscription reminders are generated when a due date is within seven days. Repeated alerts for the same target and period are de-duplicated. Use `POST /api/notifications/{id}/read` to mark one notification read or `POST /api/notifications/read-all` to mark all of the signed-in user's notifications read.
 
 ## Contributing
 

@@ -4,6 +4,90 @@
   padding-bottom: 25px;
 }
 
+.notification-review-queue {
+  display: grid;
+  gap: 13px;
+  padding: 16px;
+  border: 1px solid #e0e8f4;
+  border-radius: 11px;
+  background: linear-gradient(120deg, #fff 20%, #f7faff);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, .025);
+}
+
+.notification-review-queue-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.notification-review-queue-heading h2 {
+  margin: 4px 0 0;
+  color: #172033;
+  font-size: 15px;
+}
+
+.notification-review-queue-heading > span {
+  color: #718096;
+  font-size: 10px;
+}
+
+.notification-review-queue-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.notification-review-queue-grid article {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+  padding: 13px;
+  border: 1px solid #e8edf4;
+  border-radius: 9px;
+  background: #fff;
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+
+.notification-review-queue-grid article:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 7px 18px rgba(31, 56, 95, .08);
+}
+
+.notification-review-queue-grid article > span {
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.notification-review-queue-grid article > strong {
+  color: #172033;
+  font-size: 24px;
+  letter-spacing: -.04em;
+}
+
+.notification-review-queue-grid article > small {
+  color: #8490a2;
+  font-size: 9px;
+  line-height: 1.45;
+}
+
+.notification-review-queue-grid article > a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 8px;
+  border-top: 1px solid #edf0f5;
+  color: #315dc2;
+  font-size: 10px;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.notification-review-queue-grid article > a:hover {
+  color: #174bb8;
+}
+
 .notification-page-heading {
   display: flex;
   align-items: flex-end;
@@ -11,11 +95,26 @@
   gap: 16px;
 }
 
+.notification-type-icon.approval {
+  background: #fff7e6;
+  color: #a16207;
+}
+
+.notification-type-icon.reconciliation {
+  background: #eaf3ff;
+  color: #315dc2;
+}
+
 .notification-page-heading p {
   margin: 0;
   color: #64748b;
   font-size: 13px;
   line-height: 1.6;
+}
+
+.notification-review-queue-heading {
+  align-items: flex-start;
+  flex-direction: column;
 }
 
 .notification-mark-all,
@@ -572,6 +671,10 @@
 }
 
 @media (max-width: 1100px) {
+  .notification-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .notification-content-grid {
     grid-template-columns: minmax(0, 1.4fr) minmax(230px, .8fr);
   }
@@ -589,6 +692,10 @@
 @media (max-width: 760px) {
   .notification-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .notification-review-queue-grid {
+    grid-template-columns: 1fr;
   }
 
   .notification-content-grid {

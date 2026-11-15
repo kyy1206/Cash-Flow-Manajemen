@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
+import { useAuth } from '../context/useAuth';
 import InsightsLayout from '../components/InsightsLayout';
 import './Reports.css';
 
@@ -14,6 +15,11 @@ const currency = (value = 0) => new Intl.NumberFormat('id-ID', {
 }).format(Number(value));
 const formatPeriod = (year, month) => new Date(year, month - 1, 1)
   .toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+const dateLabel = (value) => new Date(value).toLocaleDateString('id-ID', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
 const formatDifference = (current, previous) => {
   const difference = Number(current ?? 0) - Number(previous ?? 0);
   if (difference === 0) return '—';
@@ -76,12 +82,18 @@ const downloadCsv = (report, year, month) => {
 };
 
 const Reports = () => {
+  const { user } = useAuth();
+  const isSupervisor = user?.role === 'supervisor';
   const [year, setYear] = useState(currentDate.getFullYear());
   const [month, setMonth] = useState(currentDate.getMonth() + 1);
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
+  const [reconciliationQueue, setReconciliationQueue] = useState({ pending: 0, recount: 0, items: [] });
+  const [reconciliationLoading, setReconciliationLoading] = useState(isSupervisor);
+  const [reconciliationError, setReconciliationError] = useState('');
+  const [reconciliationRefresh, setReconciliationRefresh] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -106,6 +118,46 @@ const Reports = () => {
     loadReport();
     return () => controller.abort();
   }, [year, month, refresh]);
+
+  useEffect(() => {
+    if (!isSupervisor) return undefined;
+    const controller = new AbortController();
+    const loadReconciliations = async () => {
+      setReconciliationLoading(true);
+      setReconciliationError('');
+      try {
+        const [pendingResponse, recountResponse] = await Promise.all([
+          api.get('/reconciliations', {
+            params: { status: 'pending', page: 1 },
+            signal: controller.signal,
+          }),
+          api.get('/reconciliations', {
+            params: { status: 'needs_recount', page: 1 },
+            signal: controller.signal,
+          }),
+        ]);
+        if (controller.signal.aborted) return;
+        const pendingItems = pendingResponse.data.data.data ?? [];
+        const recountItems = recountResponse.data.data.data ?? [];
+        const items = [...pendingItems, ...recountItems]
+          .sort((first, second) => new Date(second.reconciled_at) - new Date(first.reconciled_at))
+          .slice(0, 5);
+        setReconciliationQueue({
+          pending: pendingResponse.data.summary?.pending_count ?? 0,
+          recount: recountResponse.data.summary?.needs_recount_count ?? 0,
+          items,
+        });
+      } catch (requestError) {
+        if (requestError.code !== 'ERR_CANCELED') {
+          setReconciliationError(requestError.response?.data?.message ?? 'Ringkasan rekonsiliasi gagal dimuat.');
+        }
+      } finally {
+        if (!controller.signal.aborted) setReconciliationLoading(false);
+      }
+    };
+    loadReconciliations();
+    return () => controller.abort();
+  }, [isSupervisor, reconciliationRefresh]);
 
   const summary = report?.summary;
   const monthlySpending = report?.monthly_spending ?? [];
@@ -157,7 +209,11 @@ const Reports = () => {
   );
 
   return (
-    <InsightsLayout active="reports" title="Laporan Keuangan & Performa Usaha" eyebrow="LAPORAN & ANALISIS">
+    <InsightsLayout
+      active="reports"
+      title={isSupervisor ? 'Laporan Operasional' : 'Laporan Keuangan & Performa Usaha'}
+      eyebrow={isSupervisor ? 'PENGAWASAN OPERASIONAL' : 'LAPORAN & ANALISIS'}
+    >
       <div className="report-page">
         <section className="report-controls" aria-label="Filter dan tindakan laporan">
           <div className="report-period-fields">
@@ -198,7 +254,56 @@ const Reports = () => {
               {report.scope === 'own_activity'
                 ? 'Laporan menampilkan transaksi yang Anda catat. Target anggaran berasal dari rencana bersama usaha.'
                 : 'Laporan mencakup transaksi keuangan terposting dari seluruh usaha.'}
+              {isSupervisor && ' Data bersumber dari pencatatan transaksi aplikasi; bukan laporan POS, shift kasir, atau bukti nota fisik.'}
             </p>
+
+            {isSupervisor && (
+              <section className="report-panel report-reconciliation-panel" aria-label="Ringkasan review rekonsiliasi kas">
+                <header className="report-panel-heading">
+                  <div>
+                    <span className="dashboard-eyebrow">TINJAUAN KAS</span>
+                    <h2>Rekonsiliasi menunggu tindakan</h2>
+                  </div>
+                  <Link to="/reconciliations" className="report-action-button report-secondary-action">Buka rekonsiliasi</Link>
+                </header>
+                {reconciliationError && (
+                  <div className="report-request-error" role="alert">
+                    <span>{reconciliationError}</span>
+                    <button type="button" onClick={() => setReconciliationRefresh((value) => value + 1)}>Coba lagi</button>
+                  </div>
+                )}
+                <div className="report-reconciliation-summary">
+                  <article><span>Menunggu review</span><strong>{reconciliationLoading || reconciliationError ? '—' : reconciliationQueue.pending}</strong></article>
+                  <article><span>Menunggu hitung ulang</span><strong>{reconciliationLoading || reconciliationError ? '—' : reconciliationQueue.recount}</strong></article>
+                </div>
+                {reconciliationLoading ? (
+                  <p className="report-empty" role="status">Memuat antrean rekonsiliasi...</p>
+                ) : reconciliationError ? null : reconciliationQueue.items.length ? (
+                  <div className="report-reconciliation-list">
+                    {reconciliationQueue.items.map((item) => (
+                      <Link
+                        to="/reconciliations"
+                        className="report-reconciliation-row"
+                        key={item.id}
+                      >
+                        <span className={`report-reconciliation-status ${item.status}`}>
+                          {item.status === 'needs_recount' ? 'Hitung ulang' : 'Menunggu review'}
+                        </span>
+                        <span className="report-reconciliation-detail">
+                          <strong>{item.wallet?.name ?? 'Sumber dana'}</strong>
+                          <small>#{item.id} · {item.creator?.name ?? 'Pengaju'} · {dateLabel(item.reconciled_at)}</small>
+                        </span>
+                        <span className="report-reconciliation-difference">{currency(item.difference)}</span>
+                        <span className="report-reconciliation-arrow" aria-hidden="true">→</span>
+                      </Link>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="report-empty">Tidak ada rekonsiliasi yang menunggu tindakan saat ini.</p>
+                )}
+                <p className="report-table-note">Ringkasan ini menampilkan hasil hitung kas yang diajukan Staff. Supervisor meninjau atau meminta hitung ulang, tanpa mengubah saldo kas.</p>
+              </section>
+            )}
 
             <section className="report-summary-grid" aria-label="Ringkasan laporan">
               <article className="report-summary-card">

@@ -7,7 +7,9 @@ use App\Models\Category;
 use App\Models\User;
 use App\Models\Wallet;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class AuthControllerTest extends TestCase
@@ -58,6 +60,7 @@ class AuthControllerTest extends TestCase
 
     public function test_owners_cannot_read_each_others_wallets_or_transactions(): void
     {
+        Storage::fake('local');
         $owners = [];
         foreach ([
             ['name' => 'Owner Satu', 'email' => 'owner-one@example.com', 'business_name' => 'Usaha Satu'],
@@ -75,13 +78,14 @@ class AuthControllerTest extends TestCase
         $firstCategory = Category::where('user_id', $firstOwner->id)->where('type', 'income')->firstOrFail();
 
         $staff = User::factory()->create(['role' => 'staff']);
-        $this->actingAs($staff, 'sanctum')->postJson('/api/transactions', [
+        $this->actingAs($staff, 'sanctum')->post('/api/transactions', [
             'transaction_type' => 'income',
             'category_id' => $firstCategory->id,
             'wallet_id' => $firstWallet->id,
             'amount' => 100000,
             'date' => now()->toDateString(),
-        ])->assertCreated();
+            'evidence' => UploadedFile::fake()->image('bukti.jpg'),
+        ], ['Accept' => 'application/json'])->assertCreated();
 
         $transactionId = $this->getJson('/api/transactions')->json('data.data.0.id');
         $this->actingAs($secondOwner, 'sanctum');

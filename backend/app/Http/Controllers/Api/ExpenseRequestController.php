@@ -10,6 +10,7 @@ use App\Models\ExpenseRequest;
 use App\Models\Notification;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Services\NotificationService;
 use App\Models\Wallet;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,7 +23,7 @@ class ExpenseRequestController extends Controller
     public function index(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'status' => ['sometimes', 'in:pending,approved,rejected,paid'],
+            'status' => ['sometimes', 'in:pending,needs_revision,approved,rejected,paid'],
             'category_id' => ['sometimes', 'integer'],
             'wallet_id' => ['sometimes', 'integer'],
             'amount_min' => ['sometimes', 'numeric', 'min:0'],
@@ -30,6 +31,7 @@ class ExpenseRequestController extends Controller
             'date_from' => ['sometimes', 'date_format:Y-m-d'],
             'date_to' => ['sometimes', 'date_format:Y-m-d', 'after_or_equal:date_from'],
             'search' => ['sometimes', 'string', 'max:255'],
+            'sort' => ['sometimes', 'in:newest,amount_desc'],
         ]);
 
         $baseQuery = ExpenseRequest::query()
@@ -72,6 +74,8 @@ class ExpenseRequestController extends Controller
             'pending_amount' => (clone $baseQuery)->where('status', 'pending')->sum('amount'),
             'approved_count' => (clone $baseQuery)->where('status', 'approved')->count(),
             'approved_amount' => (clone $baseQuery)->where('status', 'approved')->sum('amount'),
+            'needs_revision_count' => (clone $baseQuery)->where('status', 'needs_revision')->count(),
+            'needs_revision_amount' => (clone $baseQuery)->where('status', 'needs_revision')->sum('amount'),
             'rejected_count' => (clone $baseQuery)->where('status', 'rejected')->count(),
             'rejected_amount' => (clone $baseQuery)->where('status', 'rejected')->sum('amount'),
             'paid_count' => (clone $baseQuery)->where('status', 'paid')->count(),
@@ -80,8 +84,11 @@ class ExpenseRequestController extends Controller
 
         $requests = (clone $baseQuery)
             ->when(isset($validated['status']), fn ($query) => $query->where('status', $validated['status']))
-            ->latest()
-            ->latest('id')
+            ->when(
+                ($validated['sort'] ?? 'newest') === 'amount_desc',
+                fn ($query) => $query->orderByDesc('amount')->orderByDesc('id'),
+                fn ($query) => $query->latest()->latest('id'),
+            )
             ->paginate(20);
 
         return response()->json(['data' => $requests, 'summary' => $summary]);
@@ -125,7 +132,7 @@ class ExpenseRequestController extends Controller
         ]);
 
         $this->audit($request, 'expense_request.created', $expenseRequest, 'Pengajuan pengeluaran dibuat');
-        User::query()->where('role', 'supervisor')->where('is_active', true)->each(
+        User::query()->where('business_id', $request->user()->business_id)->where('role', 'supervisor')->where('is_active', true)->each(
             fn (User $supervisor) => Notification::create([
                 'user_id' => $supervisor->id,
                 'type' => 'expense_request_pending',
@@ -157,6 +164,84 @@ class ExpenseRequestController extends Controller
     public function reject(Request $request, ExpenseRequest $expenseRequest): JsonResponse
     {
         return $this->decide($request, $expenseRequest, 'rejected');
+    }
+
+    public function requestRevision(Request $request, ExpenseRequest $expenseRequest): JsonResponse
+    {
+        return $this->decide($request, $expenseRequest, 'needs_revision');
+    }
+
+    public function resubmit(Request $request, ExpenseRequest $expenseRequest): JsonResponse
+    {
+        abort_unless($expenseRequest->requested_by === $request->user()->id, 403);
+        abort_unless($expenseRequest->status === 'needs_revision', 409, 'Hanya pengajuan yang diminta revisi dapat dikirim ulang.');
+
+        $validated = $request->validate([
+            'category_id' => ['nullable', 'integer', 'exists:categories,id'],
+            'wallet_id' => ['required', 'integer', 'exists:wallets,id'],
+            'amount' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:9999999999999.99'],
+            'purpose' => ['required', 'string', 'max:500'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'attachment' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
+        ]);
+
+        $walletIsActive = Wallet::query()
+            ->whereKey($validated['wallet_id'])
+            ->where('is_active', true)
+            ->exists();
+        abort_unless($walletIsActive, 422, 'Sumber dana tidak aktif.');
+
+        if (isset($validated['category_id'])) {
+            $categoryIsExpense = Category::query()
+                ->whereKey($validated['category_id'])
+                ->where('type', 'expense')
+                ->exists();
+            abort_unless($categoryIsExpense, 422, 'Kategori harus bertipe pengeluaran.');
+        }
+
+        $replacingAttachment = isset($validated['attachment']);
+        $attachmentPath = $expenseRequest->attachment_path;
+        if ($replacingAttachment) {
+            $attachmentPath = $validated['attachment']->store('expense-request-evidence', 'local');
+            abort_if($attachmentPath === false, 500, 'Bukti pengeluaran gagal disimpan.');
+        }
+
+        unset($validated['attachment']);
+        $previousAttachmentPath = $expenseRequest->attachment_path;
+        $updatedRequest = DB::transaction(function () use ($expenseRequest, $validated, $attachmentPath, $request): ExpenseRequest {
+            $lockedRequest = ExpenseRequest::query()->lockForUpdate()->findOrFail($expenseRequest->id);
+            abort_unless(
+                $lockedRequest->requested_by === $request->user()->id
+                    && $lockedRequest->status === 'needs_revision',
+                409,
+                'Status pengajuan sudah berubah.',
+            );
+
+            $lockedRequest->update($validated + [
+                'status' => 'pending',
+                'decided_by' => null,
+                'decided_at' => null,
+                'decision_note' => null,
+                'attachment_path' => $attachmentPath,
+            ]);
+
+            return $lockedRequest->fresh();
+        });
+
+        if ($replacingAttachment && $previousAttachmentPath) {
+            Storage::disk('local')->delete($previousAttachmentPath);
+        }
+
+        $this->audit($request, 'expense_request.resubmitted', $updatedRequest, 'Pengajuan diperbaiki dan dikirim ulang');
+        User::query()->where('business_id', $request->user()->business_id)->where('role', 'supervisor')->where('is_active', true)->each(
+            fn (User $supervisor) => Notification::create([
+                'user_id' => $supervisor->id,
+                'type' => 'expense_request_pending',
+                'message' => 'Pengajuan pengeluaran yang diperbaiki menunggu persetujuan.',
+            ]),
+        );
+
+        return response()->json(['data' => $updatedRequest->load(['requester', 'category', 'wallet'])]);
     }
 
     public function pay(Request $request, ExpenseRequest $expenseRequest): JsonResponse
@@ -200,6 +285,7 @@ class ExpenseRequestController extends Controller
         });
 
         $this->audit($request, 'expense_request.paid', $expenseRequest, 'Pembayaran pengajuan dicatat');
+        app(NotificationService::class)->syncBudgetAlertsForBusinessDate($request->user(), $validated['date']);
 
         return response()->json([
             'message' => 'Pengeluaran dibukukan dan saldo diperbarui.',
@@ -211,8 +297,9 @@ class ExpenseRequestController extends Controller
     {
         abort_unless($expenseRequest->requested_by !== $request->user()->id, 403, 'Pengajuan sendiri tidak dapat disetujui.');
 
+        $requiresNote = in_array($decision, ['rejected', 'needs_revision'], true);
         $validated = $request->validate([
-            'note' => [$decision === 'rejected' ? 'required' : 'nullable', 'string', 'max:2000'],
+            'note' => [$requiresNote ? 'required' : 'nullable', 'string', 'max:2000'],
         ]);
 
         DB::transaction(function () use ($request, $expenseRequest, $decision, $validated): void {
@@ -236,10 +323,16 @@ class ExpenseRequestController extends Controller
 
             Notification::create([
                 'user_id' => $lockedRequest->requested_by,
-                'type' => 'expense_request_'.$decision,
-                'message' => $decision === 'approved'
-                    ? 'Pengajuan "'.$lockedRequest->purpose.'" disetujui. Catat transaksi setelah pembayaran dilakukan.'
-                    : 'Pengajuan "'.$lockedRequest->purpose.'" ditolak: '.$validated['note'],
+                'type' => match ($decision) {
+                    'approved' => 'expense_request_approved',
+                    'needs_revision' => 'expense_request_revision',
+                    default => 'expense_request_rejected',
+                },
+                'message' => match ($decision) {
+                    'approved' => 'Pengajuan "'.$lockedRequest->purpose.'" disetujui. Catat transaksi setelah pembayaran dilakukan.',
+                    'needs_revision' => 'Pengajuan "'.$lockedRequest->purpose.'" perlu diperbaiki: '.$validated['note'],
+                    default => 'Pengajuan "'.$lockedRequest->purpose.'" ditolak: '.$validated['note'],
+                },
             ]);
         });
 

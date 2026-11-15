@@ -154,10 +154,12 @@ const SubscriptionForm = ({ subscription, saving, error, onClose, onSubmit }) =>
 const Subscriptions = () => {
   const { user } = useAuth();
   const isOwner = user?.role === 'owner';
+  const isSupervisor = user?.role === 'supervisor';
   const [subscriptions, setSubscriptions] = useState([]);
   const [summary, setSummary] = useState(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [dueSoonOnly, setDueSoonOnly] = useState(false);
   const [selectedSimulationId, setSelectedSimulationId] = useState('');
   const [editingSubscription, setEditingSubscription] = useState(null);
   const [isCreating, setIsCreating] = useState(false);
@@ -204,11 +206,16 @@ const Subscriptions = () => {
     () => subscriptions.filter((subscription) => subscription.status === 'active'),
     [subscriptions],
   );
+  const dueSoonIds = useMemo(
+    () => new Set((summary?.due_soon ?? []).map((subscription) => String(subscription.id))),
+    [summary],
+  );
   const filteredSubscriptions = useMemo(() => subscriptions.filter((subscription) => {
     const matchesSearch = `${subscription.name} ${subscription.category}`.toLowerCase().includes(search.trim().toLowerCase());
     const matchesStatus = statusFilter === 'all' || subscription.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  }), [subscriptions, search, statusFilter]);
+    const matchesDueDate = !dueSoonOnly || dueSoonIds.has(String(subscription.id));
+    return matchesSearch && matchesStatus && matchesDueDate;
+  }), [subscriptions, search, statusFilter, dueSoonOnly, dueSoonIds]);
   const selectedSimulation = activeSubscriptions.find((subscription) => String(subscription.id) === selectedSimulationId);
   const monthlySavings = selectedSimulation ? monthlyEquivalent(selectedSimulation) : 0;
   const selectedCategoryBreakdown = summary?.category_breakdown ?? [];
@@ -287,7 +294,9 @@ const Subscriptions = () => {
   return (
     <InsightsLayout
       active="subscriptions"
-      title={isOwner ? 'Tagihan & Langganan' : 'Tagihan & Langganan Saya'}
+      title={isSupervisor
+        ? 'Pengingat Tagihan & Langganan Pribadi'
+        : isOwner ? 'Tagihan & Langganan' : 'Tagihan & Langganan Saya'}
       eyebrow="PENCATATAN BERKALA"
     >
       <div className="subscription-content">
@@ -302,10 +311,10 @@ const Subscriptions = () => {
 
         <section className="subscription-scope-note" aria-label="Batas fungsi tagihan rutin">
           <div>
-            <strong>{isOwner ? 'Ruang lingkup Owner' : 'Catatan akun'}</strong>
+            <strong>{isOwner ? 'Ruang lingkup Owner' : isSupervisor ? 'Catatan pribadi Supervisor' : 'Catatan akun'}</strong>
             <p>{isOwner
               ? 'Owner dapat mengelola catatan dan pengingat pada akunnya sendiri. Data ini tidak dibagikan otomatis ke akun Supervisor atau Staf.'
-              : 'Daftar ini hanya berisi catatan pada akun Anda dan tidak dibagikan otomatis ke akun lain.'} Ini bukan pengelolaan paket atau lisensi Bocor Halus; aplikasi belum menyediakan metode pembayaran maupun invoice layanan. Perubahan status hanya berlaku pada catatan ini, bukan pada layanan pihak ketiga, saldo, atau transaksi kas.
+              : 'Daftar ini hanya berisi catatan pada akun Anda dan tidak dibagikan otomatis ke akun lain.'} Ini bukan pengelolaan paket atau lisensi Bocor Halus; aplikasi belum menyediakan metode pembayaran maupun invoice layanan. Pengingat hanya muncul sebagai notifikasi aplikasi saat jatuh tempo dalam tujuh hari; WhatsApp, Push, dan email belum tersedia. Perubahan status hanya berlaku pada catatan ini, bukan pada layanan pihak ketiga, saldo, atau transaksi kas.
             </p>
           </div>
           <span>Catatan saja · tanpa pembayaran</span>
@@ -438,6 +447,15 @@ const Subscriptions = () => {
                     <span>⌕</span>
                     <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari layanan..." aria-label="Cari subscription" />
                   </label>
+                  <button
+                    type="button"
+                    className={`subscription-button ${dueSoonOnly ? 'primary' : 'secondary'}`}
+                    onClick={() => setDueSoonOnly((current) => !current)}
+                    disabled={!dueSoonCount && !dueSoonOnly}
+                    aria-pressed={dueSoonOnly}
+                  >
+                    ◷ Jatuh tempo dekat ({dueSoonCount})
+                  </button>
                   <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="Filter status subscription">
                     <option value="all">Semua status</option>
                     <option value="active">Aktif</option>
@@ -490,7 +508,11 @@ const Subscriptions = () => {
                     ))}
                     {filteredSubscriptions.length === 0 && (
                       <tr><td colSpan="7" className="subscription-empty-state">
-                        {subscriptions.length === 0 ? 'Belum ada catatan tagihan. Tambahkan layanan pertama Anda.' : 'Tidak ada catatan yang cocok dengan pencarian atau filter.'}
+                        {subscriptions.length === 0
+                          ? 'Belum ada catatan tagihan. Tambahkan layanan pertama Anda.'
+                          : dueSoonOnly && dueSoonCount === 0
+                            ? 'Tidak ada tagihan aktif yang jatuh tempo dalam tujuh hari.'
+                            : 'Tidak ada catatan yang cocok dengan pencarian atau filter.'}
                       </td></tr>
                     )}
                   </tbody>

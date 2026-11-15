@@ -6,6 +6,8 @@ import { notifyFinancialDataChanged } from '../services/financialDataEvents';
 import SupervisorFrame from '../components/SupervisorFrame';
 import BudgetManagement from './BudgetManagement';
 import CategoryManagement from './CategoryManagement';
+import SupervisorDebtMonitoring from './SupervisorDebtMonitoring';
+import SupervisorWalletMonitoring from './SupervisorWalletMonitoring';
 import UserManagement from './UserManagement';
 import './BusinessWorkspace.css';
 
@@ -33,8 +35,18 @@ const titles = {
   categories: 'Kategori Arus Kas',
 };
 const roles = { owner: 'Owner', supervisor: 'Supervisor', staff: 'Staff' };
-const requestStatusLabels = { pending: 'Menunggu', approved: 'Disetujui', rejected: 'Ditolak', paid: 'Dibayar' };
-const reconciliationStatusLabels = { pending: 'Menunggu review', reviewed: 'Sudah direview' };
+const requestStatusLabels = {
+  pending: 'Menunggu keputusan',
+  needs_revision: 'Perlu revisi',
+  approved: 'Disetujui',
+  rejected: 'Ditolak',
+  paid: 'Sudah dibayar',
+};
+const reconciliationStatusLabels = {
+  pending: 'Menunggu review',
+  needs_recount: 'Perlu hitung ulang',
+  reviewed: 'Sudah direview',
+};
 const readCsv = (text) => {
   const delimiter = (text.split(/\r?\n/, 1)[0].match(/;/g) ?? []).length
     > (text.split(/\r?\n/, 1)[0].match(/,/g) ?? []).length ? ';' : ',';
@@ -89,6 +101,7 @@ const transactionQueryParams = (filters, page) => ({
   ...(filters.date_from ? { date_from: filters.date_from } : {}),
   ...(filters.date_to ? { date_to: filters.date_to } : {}),
   ...(filters.transaction_type ? { transaction_type: filters.transaction_type } : {}),
+  ...(filters.review_status ? { review_status: filters.review_status } : {}),
   ...(filters.attention ? { attention: 1 } : {}),
 });
 const requestQueryParams = (filters, page) => ({
@@ -101,6 +114,7 @@ const requestQueryParams = (filters, page) => ({
   ...(filters.amount_max ? { amount_max: filters.amount_max } : {}),
   ...(filters.date_from ? { date_from: filters.date_from } : {}),
   ...(filters.date_to ? { date_to: filters.date_to } : {}),
+  ...(filters.sort ? { sort: filters.sort } : {}),
 });
 const reconciliationQueryParams = (filters, page) => ({
   page,
@@ -165,6 +179,16 @@ function BusinessWorkspace() {
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [reviewingTransactionId, setReviewingTransactionId] = useState(null);
+  const [resubmittingTransaction, setResubmittingTransaction] = useState(null);
+  const [resubmittingRequest, setResubmittingRequest] = useState(null);
+  const [loadingEvidenceId, setLoadingEvidenceId] = useState(null);
+  const [transactionEvidencePreview, setTransactionEvidencePreview] = useState(null);
+  const [requestEvidencePreview, setRequestEvidencePreview] = useState(null);
+  const [loadingRequestEvidenceId, setLoadingRequestEvidenceId] = useState(null);
+  const [requestDecision, setRequestDecision] = useState(null);
+  const [requestDecisionNote, setRequestDecisionNote] = useState('');
+  const [decidingRequestId, setDecidingRequestId] = useState(null);
   const [receipt, setReceipt] = useState(null);
   const [processingReceipt, setProcessingReceipt] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -179,6 +203,10 @@ function BusinessWorkspace() {
   const [showWalletForm, setShowWalletForm] = useState(false);
   const [showDebtForm, setShowDebtForm] = useState(false);
   const [showReconciliationForm, setShowReconciliationForm] = useState(false);
+  const [resubmittingReconciliation, setResubmittingReconciliation] = useState(null);
+  const [reconciliationDecision, setReconciliationDecision] = useState(null);
+  const [reconciliationReviewNote, setReconciliationReviewNote] = useState('');
+  const [savingReconciliationDecision, setSavingReconciliationDecision] = useState(false);
   const [debtPayment, setDebtPayment] = useState(null);
   const [debtPaymentSaving, setDebtPaymentSaving] = useState(false);
   const [debtSummary, setDebtSummary] = useState(null);
@@ -191,10 +219,12 @@ function BusinessWorkspace() {
   });
   const [exportingDebts, setExportingDebts] = useState(false);
   const [requestFilters, setRequestFilters] = useState({
-    status: 'all', search: '', category_id: '', wallet_id: '', amount_min: '', amount_max: '', date_from: '', date_to: '',
+    status: user?.role === 'supervisor' ? 'pending' : 'all',
+    search: '', category_id: '', wallet_id: '', amount_min: '', amount_max: '', date_from: '', date_to: '', sort: 'newest',
   });
   const [requestFilterDraft, setRequestFilterDraft] = useState({
-    status: 'all', search: '', category_id: '', wallet_id: '', amount_min: '', amount_max: '', date_from: '', date_to: '',
+    status: user?.role === 'supervisor' ? 'pending' : 'all',
+    search: '', category_id: '', wallet_id: '', amount_min: '', amount_max: '', date_from: '', date_to: '', sort: 'newest',
   });
   const [requestSummary, setRequestSummary] = useState(null);
   const [reconciliationFilters, setReconciliationFilters] = useState({
@@ -213,7 +243,7 @@ function BusinessWorkspace() {
   const [pageBySection, setPageBySection] = useState({});
   const [pageInfo, setPageInfo] = useState(null);
   const [transactionFilters, setTransactionFilters] = useState({
-    search: '', wallet_id: '', category_id: '', date_from: '', date_to: '', transaction_type: '', attention: false,
+    search: '', wallet_id: '', category_id: '', date_from: '', date_to: '', transaction_type: '', review_status: '', attention: false,
   });
   const [transactionFilterDraft, setTransactionFilterDraft] = useState({
     search: '', wallet_id: '', category_id: '', date_from: '', date_to: '',
@@ -228,15 +258,25 @@ function BusinessWorkspace() {
   const shownPageInfo = pageInfo?.section === section ? pageInfo : null;
   const isOwner = user?.role === 'owner';
   const isSupervisor = user?.role === 'supervisor';
+  const isStaff = user?.role === 'staff';
   const activeWallets = useMemo(() => wallets.filter((wallet) => wallet.is_active), [wallets]);
   const visibleCategories = useMemo(
     () => categories.filter((category) => category.type === form.transaction_type),
     [categories, form.transaction_type],
   );
 
+  useEffect(() => () => {
+    if (transactionEvidencePreview?.url) URL.revokeObjectURL(transactionEvidencePreview.url);
+  }, [transactionEvidencePreview]);
+
+  useEffect(() => () => {
+    if (requestEvidencePreview?.url) URL.revokeObjectURL(requestEvidencePreview.url);
+  }, [requestEvidencePreview]);
+
   useEffect(() => {
     let active = true;
     const load = async () => {
+      if (section === 'wallets' && isSupervisor) return;
       if (['budgets', 'categories', 'users'].includes(section)) {
         setLoading(false);
         setError('');
@@ -307,7 +347,7 @@ function BusinessWorkspace() {
 
     load();
     return () => { active = false; };
-  }, [section, refresh, page, transactionFilters, requestFilters, debtFilters, reconciliationFilters, walletActivityFilter]);
+  }, [section, refresh, page, transactionFilters, requestFilters, debtFilters, reconciliationFilters, walletActivityFilter, isSupervisor]);
 
   const setField = (event) => {
     const { name, value, files, type } = event.target;
@@ -334,6 +374,74 @@ function BusinessWorkspace() {
       setRefresh((value) => value + 1);
     } catch (requestError) {
       setError(errorMessage(requestError));
+    }
+  };
+
+  const reviewTransaction = async (transaction, decision) => {
+    let note = '';
+    const supervisorEntry = transaction.user?.role === 'supervisor';
+    if (decision === 'validate') {
+      if (!window.confirm(supervisorEntry
+        ? 'Setujui pengeluaran Supervisor ini dan posting ke saldo usaha?'
+        : 'Validasi transaksi ini dan posting ke saldo usaha?')) return;
+    } else {
+      note = window.prompt(`Tuliskan bagian yang harus diperbaiki oleh ${supervisorEntry ? 'Supervisor' : 'Staff'}:`) ?? '';
+      if (!note.trim()) return;
+    }
+
+    setReviewingTransactionId(transaction.id);
+    setError('');
+    setNotice('');
+    try {
+      await api.post(`/transactions/${transaction.id}/${decision === 'validate' ? 'validate' : 'request-revision'}`, {
+        ...(decision === 'request-revision' ? { note: note.trim() } : {}),
+      });
+      if (decision === 'validate') notifyFinancialDataChanged();
+      setNotice(decision === 'validate'
+        ? (supervisorEntry
+          ? 'Pengeluaran Supervisor disetujui dan diposting. Saldo usaha telah diperbarui.'
+          : 'Transaksi divalidasi dan diposting. Saldo usaha telah diperbarui.')
+        : `Instruksi perbaikan dikirim kepada ${supervisorEntry ? 'Supervisor' : 'Staff'}. Saldo belum berubah.`);
+      setRefresh((value) => value + 1);
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setReviewingTransactionId(null);
+    }
+  };
+
+  const prepareTransactionRevision = (transaction) => {
+    setReceipt(null);
+    setForm({
+      transaction_type: transaction.transaction_type,
+      category_id: String(transaction.category_id ?? ''),
+      wallet_id: String(transaction.wallet_id ?? ''),
+      amount: String(transaction.amount ?? ''),
+      date: String(transaction.date ?? today()).slice(0, 10),
+      merchant: transaction.merchant ?? '',
+      payment_method: transaction.payment_method ?? '',
+      description: transaction.description ?? '',
+      source: transaction.source ?? 'manual',
+    });
+    setResubmittingTransaction(transaction.id);
+    setShowTransactionForm(true);
+    window.requestAnimationFrame(() => document.getElementById('transaction-entry-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  };
+
+  const previewTransactionEvidence = async (transaction) => {
+    setLoadingEvidenceId(transaction.id);
+    setError('');
+    try {
+      const response = await api.get(`/transactions/${transaction.id}/evidence`, { responseType: 'blob' });
+      setTransactionEvidencePreview({
+        url: URL.createObjectURL(response.data),
+        contentType: response.headers['content-type'] ?? '',
+        reference: transactionReference(transaction.id),
+      });
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setLoadingEvidenceId(null);
     }
   };
 
@@ -378,17 +486,41 @@ function BusinessWorkspace() {
     setSaving(true);
     setError('');
     setNotice('');
+    let successMessage = 'Perubahan berhasil disimpan.';
     try {
       if (section === 'transactions') {
-        await api.post('/transactions', {
+        const transactionPayload = {
           ...form,
           amount: Number(form.amount),
           category_id: form.transaction_type === 'transfer' ? null : Number(form.category_id),
           wallet_id: Number(form.wallet_id),
           destination_wallet_id: form.transaction_type === 'transfer' ? Number(form.destination_wallet_id) : null,
           source: form.source ?? 'manual',
+        };
+        const transactionData = new FormData();
+        Object.entries(transactionPayload).forEach(([key, value]) => {
+          if (value !== null && value !== undefined) transactionData.append(key, String(value));
         });
-        notifyFinancialDataChanged();
+        if (receipt) transactionData.append('evidence', receipt);
+        let transactionResponse;
+        if (resubmittingTransaction) {
+          transactionResponse = await api.post(`/transactions/${resubmittingTransaction}/resubmit`, transactionData, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+          });
+          successMessage = user?.role === 'supervisor'
+            ? 'Perbaikan dikirim kembali kepada Owner. Saldo belum berubah.'
+            : 'Perbaikan dikirim kembali ke Supervisor. Saldo belum berubah.';
+        } else {
+          transactionResponse = await api.post('/transactions', transactionData, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+          });
+          successMessage = transactionResponse.data.data.financial_status === 'draft'
+            ? user?.role === 'supervisor'
+              ? 'Pengeluaran menunggu persetujuan Owner. Saldo belum berubah.'
+              : 'Transaksi dikirim ke Supervisor untuk diperiksa. Saldo belum berubah.'
+            : 'Transaksi berhasil diposting dan saldo diperbarui.';
+        }
+        if (transactionResponse.data.data.financial_status === 'posted') notifyFinancialDataChanged();
       } else if (section === 'requests') {
         const requestData = new FormData();
         requestData.append('amount', String(Number(form.amount)));
@@ -397,9 +529,14 @@ function BusinessWorkspace() {
         if (form.category_id) requestData.append('category_id', String(Number(form.category_id)));
         if (form.description) requestData.append('description', form.description);
         if (form.attachment) requestData.append('attachment', form.attachment);
-        await api.post('/expense-requests', requestData, {
+        await api.post(resubmittingRequest
+          ? `/expense-requests/${resubmittingRequest}/resubmit`
+          : '/expense-requests', requestData, {
           headers: { 'Content-Type': 'multipart/form-data' },
         });
+        successMessage = resubmittingRequest
+          ? 'Pengajuan hasil revisi dikirim kembali untuk diperiksa.'
+          : 'Pengajuan terkirim. Saldo belum berubah sampai pembayaran dicatat.';
       } else if (section === 'wallets') {
         if (editingWalletId === null) {
           await api.post('/wallets', { ...form, opening_balance: Number(form.opening_balance) });
@@ -409,12 +546,18 @@ function BusinessWorkspace() {
       } else if (section === 'debts') {
         await api.post('/debts', { ...form, amount: Number(form.amount) });
       } else if (section === 'reconciliations') {
-        await api.post('/reconciliations', {
+        const reconciliationPayload = {
           ...form,
           reconciled_at: form.reconciled_at || today(),
           wallet_id: Number(form.wallet_id),
           counted_balance: Number(form.counted_balance),
-        });
+        };
+        await api.post(resubmittingReconciliation
+          ? `/reconciliations/${resubmittingReconciliation}/resubmit`
+          : '/reconciliations', reconciliationPayload);
+        successMessage = resubmittingReconciliation
+          ? 'Hasil hitung ulang dikirim kembali untuk review Supervisor.'
+          : 'Hasil hitung dikirim untuk review. Saldo kas tidak berubah.';
       } else if (section === 'profile') {
         await api.patch('/profile', {
           name: form.name,
@@ -426,7 +569,7 @@ function BusinessWorkspace() {
           } : {}),
         });
       }
-      setNotice('Perubahan berhasil disimpan.');
+      setNotice(successMessage);
       formElement.reset();
       setForm({
         transaction_type: 'income',
@@ -439,9 +582,12 @@ function BusinessWorkspace() {
       if (section === 'debts') setShowDebtForm(false);
       if (section === 'reconciliations') {
         setShowReconciliationForm(false);
+        setResubmittingReconciliation(null);
         if (location.state?.openReconciliationForm) navigate(location.pathname, { replace: true, state: null });
       }
       if (section === 'transactions') setShowTransactionForm(false);
+      if (section === 'transactions') setResubmittingTransaction(null);
+      if (section === 'requests') setResubmittingRequest(null);
       setReceipt(null);
       setRefresh((value) => value + 1);
     } catch (requestError) {
@@ -456,17 +602,49 @@ function BusinessWorkspace() {
     navigate('/login', { replace: true });
   };
 
-  const decide = async (id, decision) => {
+  const decide = async (requestItem, decision, note = '') => {
+    if (decision === 'approve' && !window.confirm(`Setujui pengajuan "${requestItem.purpose}" sebesar ${currency(requestItem.amount)}? Saldo belum berubah sampai Staff mencatat pembayaran.`)) return;
+
     setError('');
+    setNotice('');
+    setDecidingRequestId(requestItem.id);
     try {
-      const note = decision === 'reject' ? window.prompt('Alasan penolakan wajib diisi:') : '';
-      if (decision === 'reject' && !note?.trim()) return;
-      await api.post(`/expense-requests/${id}/${decision === 'approve' ? 'approve' : 'reject'}`, { note });
-      setNotice(decision === 'approve' ? 'Pengajuan disetujui. Saldo belum berubah.' : 'Pengajuan ditolak.');
+      const endpoint = {
+        approve: 'approve',
+        reject: 'reject',
+        needs_revision: 'request-revision',
+      }[decision];
+      await api.post(`/expense-requests/${requestItem.id}/${endpoint}`, decision === 'approve' ? {} : { note: note.trim() });
+      setNotice({
+        approve: 'Pengajuan disetujui. Saldo belum berubah; Staff mencatat pembayaran setelah transaksi dilakukan.',
+        reject: 'Pengajuan ditolak dan alasan dicatat.',
+        needs_revision: 'Instruksi revisi dikirim kepada Staff.',
+      }[decision]);
+      setRequestDecision(null);
+      setRequestDecisionNote('');
       setRefresh((value) => value + 1);
     } catch (requestError) {
       setError(errorMessage(requestError));
+    } finally {
+      setDecidingRequestId(null);
     }
+  };
+
+  const openRequestDecision = (requestItem, decision) => {
+    setRequestDecision({ requestItem, decision });
+    setRequestDecisionNote('');
+    setError('');
+  };
+
+  const submitRequestDecision = async (event) => {
+    event.preventDefault();
+    if (!requestDecisionNote.trim()) {
+      setError(requestDecision?.decision === 'needs_revision'
+        ? 'Tuliskan bagian yang harus diperbaiki oleh Staff.'
+        : 'Tuliskan alasan penolakan pengajuan.');
+      return;
+    }
+    await decide(requestDecision.requestItem, requestDecision.decision, requestDecisionNote);
   };
 
   const payRequest = async (requestItem) => {
@@ -496,6 +674,38 @@ function BusinessWorkspace() {
     } catch (requestError) {
       setError(errorMessage(requestError));
     }
+  };
+
+  const previewRequestEvidence = async (requestItem) => {
+    setLoadingRequestEvidenceId(requestItem.id);
+    setError('');
+    try {
+      const response = await api.get(`/expense-requests/${requestItem.id}/evidence`, { responseType: 'blob' });
+      setRequestEvidencePreview({
+        url: URL.createObjectURL(response.data),
+        contentType: response.headers['content-type'] ?? response.data.type ?? '',
+        requestId: requestItem.id,
+        purpose: requestItem.purpose,
+        requester: requestItem.requester?.name ?? 'Pemohon',
+      });
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setLoadingRequestEvidenceId(null);
+    }
+  };
+
+  const prepareRequestRevision = (requestItem) => {
+    setForm({
+      purpose: requestItem.purpose ?? '',
+      amount: String(requestItem.amount ?? ''),
+      category_id: String(requestItem.category_id ?? ''),
+      wallet_id: String(requestItem.wallet_id ?? ''),
+      description: requestItem.description ?? '',
+      attachment: null,
+    });
+    setResubmittingRequest(requestItem.id);
+    window.requestAnimationFrame(() => document.getElementById('expense-request-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
   };
 
   const settleDebt = async (debt) => {
@@ -701,14 +911,48 @@ function BusinessWorkspace() {
     }
   };
 
-  const reviewReconciliation = async (id) => {
+  const reviewReconciliation = (item, decision) => {
+    setReconciliationDecision({ item, decision });
+    setReconciliationReviewNote('');
+    setError('');
+  };
+
+  const submitReconciliationDecision = async (event) => {
+    event.preventDefault();
+    if (reconciliationDecision?.decision === 'request-recount' && !reconciliationReviewNote.trim()) {
+      setError('Tuliskan alasan dan petunjuk hitung ulang untuk Staff.');
+      return;
+    }
+
+    const { item, decision } = reconciliationDecision;
+    setSavingReconciliationDecision(true);
+    setError('');
     try {
-      await api.post(`/reconciliations/${id}/review`);
-      setNotice('Hasil rekonsiliasi ditandai telah direview.');
+      await api.post(`/reconciliations/${item.id}/${decision}`, {
+        ...(reconciliationReviewNote.trim() ? { review_notes: reconciliationReviewNote.trim() } : {}),
+      });
+      setNotice(decision === 'request-recount'
+        ? 'Permintaan hitung ulang dikirim kepada Staff. Saldo tidak berubah.'
+        : 'Review rekonsiliasi dicatat. Saldo tidak berubah.');
+      setReconciliationDecision(null);
       setRefresh((value) => value + 1);
     } catch (requestError) {
       setError(errorMessage(requestError));
+    } finally {
+      setSavingReconciliationDecision(false);
     }
+  };
+
+  const prepareReconciliationResubmission = (item) => {
+    setForm({
+      wallet_id: String(item.wallet_id),
+      reconciled_at: String(item.reconciled_at).slice(0, 10),
+      counted_balance: String(item.counted_balance),
+      notes: item.notes ?? '',
+    });
+    setResubmittingReconciliation(item.id);
+    setShowReconciliationForm(true);
+    window.requestAnimationFrame(() => document.getElementById('reconciliation-entry-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
   };
 
   const ownerTitles = {
@@ -732,6 +976,8 @@ function BusinessWorkspace() {
     return matchesSearch && matchesType && matchesStatus;
   });
   const visibleReconciliations = reconciliationRows;
+  const pendingReconciliations = reconciliationRows.filter((item) => item.status === 'pending');
+  const reconciliationsNeedingRecount = reconciliationRows.filter((item) => item.status === 'needs_recount');
   const pendingDifference = reconciliationRows.find((item) => item.status === 'pending' && Number(item.difference) !== 0);
   const reconciliationTotal = Number(reconciliationSummary?.total_count ?? 0);
   const reconciliationPercent = (count) => reconciliationTotal
@@ -747,9 +993,16 @@ function BusinessWorkspace() {
     setRequestFilters(requestFilterDraft);
     changePage(1);
   };
+  const selectRequestStatus = (status) => {
+    const nextFilters = { ...requestFilters, status };
+    setRequestFilters(nextFilters);
+    setRequestFilterDraft((current) => ({ ...current, status }));
+    changePage(1);
+  };
   const resetRequestFilters = () => {
     const emptyFilters = {
-      status: 'all', search: '', category_id: '', wallet_id: '', amount_min: '', amount_max: '', date_from: '', date_to: '',
+      status: isSupervisor ? 'pending' : 'all',
+      search: '', category_id: '', wallet_id: '', amount_min: '', amount_max: '', date_from: '', date_to: '', sort: 'newest',
     };
     setRequestFilterDraft(emptyFilters);
     setRequestFilters(emptyFilters);
@@ -812,9 +1065,18 @@ function BusinessWorkspace() {
     .map((item) => {
       const paidAmount = Number(item.original_amount) - Number(item.remaining_amount);
       const remainingDays = daysUntil(item.due_date);
+      const supervisorAction = item.supervisor_actions?.[0];
+      const supervisorActionLabel = {
+        verification: 'Catatan pemeriksaan',
+        follow_up: 'Arahan follow-up',
+        escalation: 'Eskalasi Supervisor',
+      }[supervisorAction?.action];
       return [
         <><strong>{type === 'payable' ? 'UTG' : 'PTG'}-{String(item.id).padStart(4, '0')}</strong><small>Dicatat {dateLabel(item.created_at)}</small></>,
-        <><strong>{item.counterparty}</strong><small>{item.description || `Dicatat oleh ${item.creator?.name ?? 'Pengguna'}`}</small></>,
+        <><strong>{item.counterparty}</strong>
+          <small>{item.description || `Dicatat oleh ${item.creator?.name ?? 'Pengguna'}`}</small>
+          {supervisorAction && <small>{supervisorActionLabel}: {supervisorAction.note}</small>}
+        </>,
         <><strong>{currency(item.original_amount)}</strong><small>Terbayar {currency(paidAmount)}</small></>,
         <strong>{currency(item.remaining_amount)}</strong>,
         <div className="debt-due-cell">
@@ -918,13 +1180,27 @@ function BusinessWorkspace() {
     }
   };
   const changeTransactionTab = (transactionType, attention = false) => {
-    setTransactionFilters((current) => ({ ...current, transaction_type: transactionType, attention }));
+    setTransactionFilters((current) => ({
+      ...current,
+      transaction_type: transactionType,
+      attention,
+      ...(attention ? { review_status: '' } : {}),
+    }));
+    changePage(1);
+  };
+  const changeTransactionReviewTab = (reviewStatus) => {
+    setTransactionFilters((current) => ({
+      ...current,
+      review_status: reviewStatus,
+      transaction_type: '',
+      attention: false,
+    }));
     changePage(1);
   };
   const resetTransactionFilters = () => {
     const emptyFilters = { search: '', wallet_id: '', category_id: '', date_from: '', date_to: '' };
     setTransactionFilterDraft(emptyFilters);
-    setTransactionFilters({ ...emptyFilters, transaction_type: '', attention: false });
+    setTransactionFilters({ ...emptyFilters, transaction_type: '', review_status: '', attention: false });
     changePage(1);
   };
   const exportTransactions = async () => {
@@ -962,14 +1238,19 @@ function BusinessWorkspace() {
     }
   };
 
-  const workspaceClassName = isOwner ? `workspace-module owner-${section}` : 'workspace-module';
+  const workspaceClassName = isOwner
+    ? `workspace-module owner-${section}`
+    : isSupervisor && section === 'transactions' ? 'workspace-module supervisor-transactions'
+      : isSupervisor && section === 'requests' ? 'workspace-module supervisor-approval' : 'workspace-module';
   const workspaceContent = (
     <div className={workspaceClassName}>
       {section === 'transactions' ? <header className="supervisor-page-heading transaction-monitor-heading">
           <div>
             <span className="supervisor-eyebrow">{isOwner ? '◈ KONTROL INTERNAL & AKUNTABILITAS' : `${roles[user?.role]?.toUpperCase()} · MONITORING KEUANGAN`}</span>
             <h1>Monitoring Transaksi</h1>
-            <p>Pantau mutasi kas usaha, telusuri pencatatan, dan kelola koreksi sesuai kewenangan.</p>
+            <p>{isSupervisor
+              ? 'Periksa transaksi usaha dan catat transaksi aktual berdasarkan laporan operasional Staff.'
+              : 'Pantau mutasi kas usaha, telusuri pencatatan, dan kelola koreksi sesuai kewenangan.'}</p>
           </div>
           <div className="transaction-monitor-actions">
             <button className="business-button secondary" type="button" onClick={() => setShowTransactionFilters((visible) => !visible)}>
@@ -981,11 +1262,12 @@ function BusinessWorkspace() {
             {isOwner
               ? <button className="business-button" type="button" onClick={() => navigate('/reconciliations', { state: { openReconciliationForm: true } })}>Rekonsiliasi Kas</button>
               : <button className="business-button" type="button" onClick={() => setShowTransactionForm((visible) => !visible)}>
-                {showTransactionForm ? 'Tutup form' : 'Catat transaksi'}
+                {showTransactionForm ? 'Tutup form' : isSupervisor ? 'Catat laporan Staff' : 'Catat transaksi'}
               </button>}
           </div>
-        </header> : !['budgets', 'categories', 'users', 'debts', 'reconciliations'].includes(section)
-          && !(isOwner && section === 'wallets') && <header className="supervisor-page-heading">
+        </header> : !(isSupervisor && section === 'requests')
+          && !['budgets', 'categories', 'users', 'debts', 'reconciliations'].includes(section)
+          && !(isOwner && section === 'wallets') && !(isSupervisor && section === 'wallets') && <header className="supervisor-page-heading">
           <div>
             <span className="supervisor-eyebrow">{isOwner ? '◈ KONTROL INTERNAL & AKUNTABILITAS' : `${roles[user?.role]?.toUpperCase()} · PENGELOLAAN KEUANGAN`}</span>
             <h1>{title}</h1>
@@ -1004,21 +1286,74 @@ function BusinessWorkspace() {
 
         {error && <div className="dashboard-message error" role="alert">{error}</div>}
         {notice && <div className="dashboard-message info" role="status">{notice}</div>}
-        {loading && !['budgets', 'categories', 'users'].includes(section) && <div className="dashboard-message loading">Memuat data...</div>}
+        {loading && !['budgets', 'categories', 'users'].includes(section) && !(isSupervisor && section === 'wallets') && <div className="dashboard-message loading">Memuat data...</div>}
 
         {section === 'budgets' && <BudgetManagement />}
         {section === 'categories' && isOwner && <CategoryManagement />}
+        {section === 'wallets' && isSupervisor && <SupervisorWalletMonitoring />}
 
         {section === 'transactions' && (
           <section className="transaction-monitoring">
-            <div className="transaction-monitor-metrics">
+            {isSupervisor ? <div className="transaction-monitor-metrics">
+              <article className="transaction-metric-income">
+                <div className="transaction-metric-icon" aria-hidden="true">↗</div>
+                <div><span>Total pemasukan</span><strong>{currency(transactionSummary?.income_total)}</strong><small>{transactionSummary?.income_count ?? 0} transaksi dalam cakupan</small></div>
+              </article>
+              <article className="transaction-metric-expense">
+                <div className="transaction-metric-icon" aria-hidden="true">↘</div>
+                <div><span>Total pengeluaran</span><strong>{currency(transactionSummary?.expense_total)}</strong><small>{transactionSummary?.expense_count ?? 0} transaksi dalam cakupan</small></div>
+              </article>
+              <article className="transaction-metric-transfer">
+                <div className="transaction-metric-icon" aria-hidden="true">⇄</div>
+                <div><span>Total transfer internal</span><strong>{currency(transactionSummary?.transfer_total)}</strong><small>{transactionSummary?.transfer_count ?? 0} transaksi dalam cakupan</small></div>
+              </article>
+              <article className="transaction-metric-count">
+                <div className="transaction-metric-icon" aria-hidden="true">#</div>
+                <div><span>Transaksi tercatat</span><strong>{transactionSummary?.total_count ?? 0}</strong><small>{transactionSummary?.attention_count ?? 0} memiliki riwayat koreksi</small></div>
+              </article>
+            </div> : <div className="transaction-monitor-metrics">
               <article><span>Total pemasukan</span><strong>{currency(transactionSummary?.income_total)}</strong><small>{transactionSummary?.income_count ?? 0} transaksi dalam cakupan</small></article>
               <article><span>Total pengeluaran</span><strong>{currency(transactionSummary?.expense_total)}</strong><small>{transactionSummary?.expense_count ?? 0} transaksi dalam cakupan</small></article>
               <article><span>Total transfer internal</span><strong>{currency(transactionSummary?.transfer_total)}</strong><small>{transactionSummary?.transfer_count ?? 0} transaksi dalam cakupan</small></article>
               <article><span>Transaksi tercatat</span><strong>{transactionSummary?.total_count ?? 0}</strong><small>{transactionSummary?.attention_count ?? 0} memiliki riwayat koreksi</small></article>
-            </div>
+            </div>}
+
+            {isSupervisor && <aside className="transaction-role-guide">
+              <span className="transaction-role-guide-icon" aria-hidden="true">i</span>
+              <div>
+                <strong>Batas pencatatan Supervisor</strong>
+                <p>Transaksi Staff menunggu validasi Supervisor. Pemasukan dan pengeluaran rutin Supervisor diposting langsung; pengeluaran wajib approval atau mencapai ambang menunggu persetujuan Owner. Transfer hanya dapat dicatat Owner.</p>
+              </div>
+            </aside>}
 
             <div className="business-panel transaction-monitor-filters">
+              {isSupervisor && <div className="transaction-filter-heading">
+                <div><strong>Jurnal transaksi</strong><span>Filter transaksi berdasarkan jenis, sumber dana, kategori, atau periode.</span></div>
+                <span className="transaction-data-label"><i aria-hidden="true" />Data usaha</span>
+              </div>}
+              {isSupervisor && <div className="transaction-monitor-tabs transaction-review-tabs" role="group" aria-label="Filter status pemeriksaan">
+                {[
+                  {
+                    label: 'Semua status',
+                    status: '',
+                    count: (transactionSummary?.total_count ?? 0)
+                      + (transactionSummary?.pending_review_count ?? 0)
+                      + (transactionSummary?.needs_revision_count ?? 0),
+                  },
+                  { label: 'Perlu diperiksa', status: 'pending_review', count: transactionSummary?.pending_review_count },
+                  { label: 'Tervalidasi', status: 'validated', count: transactionSummary?.validated_count },
+                  { label: 'Menunggu revisi Staff', status: 'needs_revision', count: transactionSummary?.needs_revision_count },
+                ].map((tab) => <button
+                  key={tab.status || 'all-review-statuses'}
+                  className={transactionFilters.review_status === tab.status ? 'active' : ''}
+                  data-review-status={tab.status || 'all'}
+                  type="button"
+                  aria-pressed={transactionFilters.review_status === tab.status}
+                  onClick={() => changeTransactionReviewTab(tab.status)}
+                >
+                  {tab.label}<span>{tab.count ?? 0}</span>
+                </button>)}
+              </div>}
               <div className="transaction-monitor-tabs" role="group" aria-label="Filter jenis transaksi">
                 {[
                   { label: 'Semua mutasi', type: '', count: transactionSummary?.total_count },
@@ -1076,21 +1411,28 @@ function BusinessWorkspace() {
             </div>
 
             {showTransactionForm && user?.role !== 'owner' && <form className="business-panel business-form transaction-entry-form" onSubmit={submit}>
-              <h2>Catat transaksi aktual</h2>
-              <p>Transaksi yang disimpan langsung mengubah saldo kas/rekening.</p>
+              <span className="transaction-form-eyebrow">{resubmittingTransaction
+                ? `PERBAIKAN CATATAN ${isSupervisor ? 'SUPERVISOR' : 'STAFF'}`
+                : isSupervisor ? 'PENCATATAN SUPERVISOR' : 'PENGIRIMAN CATATAN STAFF'}</span>
+              <h2>{resubmittingTransaction
+                ? 'Perbaiki transaksi'
+                : isSupervisor ? 'Catat transaksi dari laporan operasional' : 'Catat transaksi aktual'}</h2>
+              <p>{isSupervisor
+                ? 'Pengeluaran wajib approval atau mencapai ambang akan menunggu persetujuan Owner. Pemasukan dan pengeluaran rutin diposting langsung; transfer hanya oleh Owner.'
+                : 'Lampirkan bukti transaksi. Catatan dikirim ke Supervisor; saldo berubah setelah validasi.'}</p>
               <div className="business-form-grid">
-                {user?.role === 'staff' && <Field label="Scan struk (JPG, PNG, WEBP, PDF; maks. 10 MB)">
+                {user?.role !== 'owner' && <Field label="Bukti transaksi (JPG, PNG, WEBP, PDF; maks. 10 MB)">
                   <input
-                    name="receipt"
+                    name="evidence"
                     type="file"
                     accept=".jpg,.jpeg,.png,.webp,.pdf"
                     onChange={(event) => setReceipt(event.target.files?.[0] ?? null)}
+                    required
                   />
                 </Field>}
                 <Field label="Jenis transaksi">
                   <select name="transaction_type" value={form.transaction_type ?? 'income'} onChange={setField}>
                     <option value="income">Pemasukan</option><option value="expense">Pengeluaran</option>
-                    {user?.role !== 'staff' && <option value="transfer">Transfer internal</option>}
                   </select>
                 </Field>
                 <Field label="Tanggal"><input name="date" type="date" value={form.date ?? today()} onChange={setField} required /></Field>
@@ -1120,21 +1462,35 @@ function BusinessWorkspace() {
               {user?.role === 'staff' && <button className="business-button secondary" type="button" onClick={extractReceipt} disabled={processingReceipt || !receipt}>
                 {processingReceipt ? 'Membaca struk...' : 'Baca struk dengan OCR'}
               </button>}
-              <button className="business-button" disabled={saving}>{saving ? 'Menyimpan...' : 'Simpan transaksi'}</button>
+              <button className="business-button" disabled={saving}>
+                {saving ? 'Mengirim...' : resubmittingTransaction
+                  ? `Kirim ulang ke ${isSupervisor ? 'Owner' : 'Supervisor'}`
+                  : user?.role === 'staff' ? 'Kirim untuk validasi' : 'Simpan transaksi'}
+              </button>
               {user?.role === 'staff' && <p className="business-hint">OCR hanya mengisi rancangan transaksi. Periksa hasil dan pilih kategori sebelum menyimpan. Pengeluaran tertentu atau di atas ambang approval harus diajukan ke Supervisor.</p>}
             </form>}
 
             <div className="business-panel transaction-ledger-wrap">
+              {isSupervisor && <div className="transaction-ledger-heading">
+                <div><h2>Daftar transaksi</h2><span>{transactionSummary?.total_count ?? 0} catatan pada filter aktif</span></div>
+                <span>Halaman {shownPageInfo?.currentPage ?? 1} dari {shownPageInfo?.lastPage ?? 1}</span>
+              </div>}
               <div className="transaction-ledger-scroll">
                 <table className="transaction-ledger">
                   <thead><tr>
                     <th>Waktu &amp; ID transaksi</th><th>Jenis &amp; kategori</th><th>Sumber dana</th>
                     <th>Uraian &amp; pencatat</th><th className="transaction-amount-cell">Nominal &amp; status</th>
-                    {isOwner && <th>Aksi</th>}
+                    <th>Aksi</th>
                   </tr></thead>
                   <tbody>{listData.length ? listData.map((item) => {
                     const corrected = Boolean(item.reversal || item.reversal_of_id);
                     const typeLabel = { income: 'Pemasukan', expense: 'Pengeluaran', transfer: 'Transfer internal' }[item.transaction_type] ?? item.transaction_type;
+                    const reviewStatusLabel = {
+                      pending_review: item.user?.role === 'supervisor' ? 'Menunggu Owner' : 'Menunggu Supervisor',
+                      needs_revision: item.user?.role === 'supervisor' ? 'Menunggu revisi Supervisor' : 'Menunggu revisi Staff',
+                      validated: item.user?.role === 'supervisor' ? 'Disetujui Owner' : 'Tervalidasi Supervisor',
+                      supervisor_recorded: 'Dicatat Supervisor',
+                    }[item.review_status] ?? 'Terposting';
                     const timeLabel = item.created_at
                       ? new Date(item.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' })
                       : null;
@@ -1148,13 +1504,48 @@ function BusinessWorkspace() {
                         {item.payment_method && <small>{item.payment_method}</small>}</td>
                       <td><strong className="transaction-description">{item.description || item.merchant || 'Tanpa keterangan'}</strong>
                         {item.description && item.merchant && <small>{item.merchant}</small>}
-                        <small>Dicatat oleh {item.user?.name ?? 'Pengguna'}</small></td>
+                        <small>Dicatat oleh {item.user?.name ?? 'Pengguna'}</small>
+                        {item.review_note && <small className="transaction-review-note">Catatan pemeriksa: {item.review_note}</small>}</td>
                       <td className="transaction-amount-cell"><strong>{item.transaction_type === 'expense' ? '− ' : item.transaction_type === 'income' ? '+ ' : ''}{currency(item.amount)}</strong>
-                        <span className={`transaction-status${corrected ? ' corrected' : ''}`}>{corrected ? 'Memiliki koreksi' : 'Terposting'}</span></td>
-                      {isOwner && <td>{corrected ? <span className="transaction-muted">Riwayat tercatat</span>
-                        : <button className="business-button secondary" type="button" onClick={() => reverseTransaction(item)}>Koreksi</button>}</td>}
+                        <span className={`transaction-status${corrected ? ' corrected' : item.financial_status === 'draft' ? ' awaiting-review' : ''}`}>{corrected ? 'Memiliki koreksi' : reviewStatusLabel}</span></td>
+                      <td className="transaction-actions-cell">
+                        {Number(item.evidences_count) > 0 && <button
+                          className="business-button secondary transaction-evidence-button"
+                          type="button"
+                          disabled={loadingEvidenceId === item.id}
+                          onClick={() => previewTransactionEvidence(item)}
+                        >
+                          {loadingEvidenceId === item.id ? 'Membuka bukti...' : 'Lihat bukti'}
+                        </button>}
+                        {isSupervisor && item.user?.role === 'staff' && item.review_status === 'pending_review' ? <div className="transaction-review-actions">
+                          <button className="business-button" type="button" disabled={reviewingTransactionId === item.id} onClick={() => reviewTransaction(item, 'validate')}>
+                            {reviewingTransactionId === item.id ? 'Memproses...' : 'Validasi'}
+                          </button>
+                          <button className="business-button secondary" type="button" disabled={reviewingTransactionId === item.id} onClick={() => reviewTransaction(item, 'request-revision')}>
+                            Minta revisi
+                          </button>
+                        </div> : isOwner && item.user?.role === 'supervisor'
+                          && item.financial_status === 'draft' && item.review_status === 'pending_review'
+                          ? <div className="transaction-review-actions">
+                            <button className="business-button" type="button" disabled={reviewingTransactionId === item.id} onClick={() => reviewTransaction(item, 'validate')}>
+                              {reviewingTransactionId === item.id ? 'Memproses...' : 'Setujui & posting'}
+                            </button>
+                            <button className="business-button secondary" type="button" disabled={reviewingTransactionId === item.id} onClick={() => reviewTransaction(item, 'request-revision')}>
+                              Minta revisi
+                            </button>
+                          </div> : (isStaff || (isSupervisor && item.user?.id === user?.id)) && item.review_status === 'needs_revision'
+                            ? <button className="business-button secondary" type="button" onClick={() => prepareTransactionRevision(item)}>Perbaiki &amp; kirim ulang</button>
+                            : isOwner && item.financial_status === 'posted'
+                            ? corrected ? <span className="transaction-muted">Riwayat tercatat</span>
+                              : <button className="business-button secondary" type="button" onClick={() => reverseTransaction(item)}>Koreksi</button>
+                            : <span className="transaction-muted">{item.review_status === 'pending_review'
+                              ? item.user?.role === 'supervisor' ? 'Menunggu Owner' : 'Menunggu Supervisor'
+                              : item.review_status === 'needs_revision'
+                                ? item.user?.role === 'supervisor' ? 'Menunggu revisi Supervisor' : 'Menunggu revisi Staff'
+                                : '—'}</span>}
+                      </td>
                     </tr>;
-                  }) : <tr><td className="transaction-empty" colSpan={isOwner ? 6 : 5}>Belum ada transaksi yang sesuai dengan filter.</td></tr>}</tbody>
+                  }) : <tr><td className="transaction-empty" colSpan={6}>Belum ada transaksi yang sesuai dengan filter.</td></tr>}</tbody>
                 </table>
               </div>
               <div className="transaction-ledger-footer">
@@ -1163,13 +1554,38 @@ function BusinessWorkspace() {
               </div>
             </div>
             <aside className="transaction-policy-note">
-              <div><strong>Riwayat transaksi tetap tercatat</strong>
-                <p>Transaksi yang sudah diposting tidak dapat diedit atau dihapus. Owner dapat membuat koreksi melalui transaksi pembalik agar perubahan tetap tercatat pada audit trail.</p></div>
+              <div><strong>{isSupervisor
+                ? 'Pencatatan dan koreksi dipisahkan'
+                : isStaff ? 'Transaksi Staff menunggu pemeriksaan' : 'Riwayat transaksi tetap tercatat'}</strong>
+                <p>{isSupervisor
+                  ? 'Supervisor dapat memeriksa transaksi Staff dan mencatat transaksi aktual. Transaksi posted tidak dapat diubah atau dibalik oleh Supervisor; koreksi oleh Owner melalui transaksi pembalik.'
+                  : isStaff
+                    ? 'Transaksi yang dikirim akan berstatus Draft dan belum mengubah saldo sampai divalidasi Supervisor. Jika diminta perbaikan, gunakan catatan Supervisor lalu kirim ulang.'
+                    : 'Transaksi yang sudah diposting tidak dapat diedit atau dihapus. Owner dapat membuat koreksi melalui transaksi pembalik agar perubahan tetap tercatat pada audit trail.'}</p></div>
             </aside>
+            {transactionEvidencePreview && <div className="transaction-evidence-overlay" role="dialog" aria-modal="true" aria-labelledby="transaction-evidence-title">
+              <button
+                className="transaction-evidence-backdrop"
+                type="button"
+                aria-label="Tutup pratinjau bukti"
+                onClick={() => setTransactionEvidencePreview(null)}
+              />
+              <div className="transaction-evidence-dialog">
+                <header>
+                  <div><span>Bukti transaksi</span><h2 id="transaction-evidence-title">{transactionEvidencePreview.reference}</h2></div>
+                  <button type="button" aria-label="Tutup" onClick={() => setTransactionEvidencePreview(null)}>×</button>
+                </header>
+                <div className="transaction-evidence-content">
+                  {transactionEvidencePreview.contentType.startsWith('image/')
+                    ? <img src={transactionEvidencePreview.url} alt={`Bukti transaksi ${transactionEvidencePreview.reference}`} />
+                    : <iframe src={transactionEvidencePreview.url} title={`Bukti transaksi ${transactionEvidencePreview.reference}`} />}
+                </div>
+              </div>
+            </div>}
           </section>
         )}
 
-        {section === 'wallets' && (
+        {section === 'wallets' && !isSupervisor && (
           <>
             {isOwner && <div className="owner-page-heading wallet-page-heading">
               <div>
@@ -1339,20 +1755,299 @@ function BusinessWorkspace() {
           </>
         )}
 
-        {section === 'requests' && (
+        {section === 'requests' && (isSupervisor ? (
+          <div className="approval-center">
+            <header className="approval-hero">
+              <div className="approval-hero-copy">
+                <div className="approval-eyebrows">
+                  <span className="approval-kicker">OTORISASI KAS OPERASIONAL</span>
+                  <span className="approval-role-badge"><i /> Supervisor · review satu per satu</span>
+                </div>
+                <h1>Pusat Approval Pengajuan Kas</h1>
+                <p>Periksa tujuan, nominal, sumber dana, kategori, dan bukti yang dilampirkan Staff sebelum mengambil keputusan.</p>
+              </div>
+              <div className="approval-hero-actions">
+                <button className="approval-button approval-button-quiet" type="button" onClick={() => {
+                  selectRequestStatus('all');
+                  window.requestAnimationFrame(() => document.getElementById('approval-history')?.scrollIntoView({ behavior: 'smooth' }));
+                }}>
+                  <span aria-hidden="true">◷</span>Riwayat approval
+                </button>
+                <button className="approval-button approval-button-quiet" type="button" onClick={exportRequests} disabled={exportingRequests}>
+                  <span aria-hidden="true">↓</span>{exportingRequests ? 'Menyiapkan rekap...' : 'Unduh rekap CSV'}
+                </button>
+              </div>
+            </header>
+
+            <section className="approval-metrics" aria-label="Ringkasan pengajuan">
+              <article className="approval-metric approval-metric-pending">
+                <div className="approval-metric-top"><span>Menunggu keputusan</span><i aria-hidden="true">◷</i></div>
+                <strong>{requestSummary?.pending_count ?? 0}</strong>
+                <small>{currency(requestSummary?.pending_amount ?? 0)} menunggu review</small>
+              </article>
+              <article className="approval-metric approval-metric-approved">
+                <div className="approval-metric-top"><span>Disetujui</span><i aria-hidden="true">✓</i></div>
+                <strong>{requestSummary?.approved_count ?? 0}</strong>
+                <small>{currency(requestSummary?.approved_amount ?? 0)} · saldo belum berubah</small>
+              </article>
+              <article className="approval-metric approval-metric-revision">
+                <div className="approval-metric-top"><span>Perlu revisi</span><i aria-hidden="true">↻</i></div>
+                <strong>{requestSummary?.needs_revision_count ?? 0}</strong>
+                <small>{currency(requestSummary?.needs_revision_amount ?? 0)} menunggu Staff</small>
+              </article>
+              <article className="approval-metric approval-metric-rejected">
+                <div className="approval-metric-top"><span>Ditolak</span><i aria-hidden="true">!</i></div>
+                <strong>{requestSummary?.rejected_count ?? 0}</strong>
+                <small>{currency(requestSummary?.rejected_amount ?? 0)} dengan alasan tercatat</small>
+              </article>
+            </section>
+
+            <section className="approval-filter-panel" aria-label="Filter pengajuan">
+              <div className="approval-tabs" role="group" aria-label="Status pengajuan">
+                {[
+                  { status: 'pending', label: 'Menunggu persetujuan', count: requestSummary?.pending_count },
+                  { status: 'approved', label: 'Disetujui', count: requestSummary?.approved_count },
+                  { status: 'needs_revision', label: 'Menunggu revisi Staff', count: requestSummary?.needs_revision_count },
+                  { status: 'rejected', label: 'Ditolak', count: requestSummary?.rejected_count },
+                  { status: 'all', label: 'Semua riwayat', count: requestSummary?.total_count },
+                ].map((tab) => <button
+                  key={tab.status}
+                  className={requestFilters.status === tab.status ? 'active' : ''}
+                  type="button"
+                  aria-pressed={requestFilters.status === tab.status}
+                  onClick={() => selectRequestStatus(tab.status)}
+                >
+                  {tab.label}<span>{tab.count ?? 0}</span>
+                </button>)}
+              </div>
+              <form id="request-filters" className="approval-filter-form" onSubmit={applyRequestFilters}>
+                <label className="approval-search-field">
+                  <span className="sr-only">Cari pengajuan</span>
+                  <i aria-hidden="true">⌕</i>
+                  <input
+                    value={requestFilterDraft.search}
+                    onChange={(event) => setRequestFilterDraft((current) => ({ ...current, search: event.target.value }))}
+                    placeholder="Cari ID pengajuan, pemohon, atau tujuan..."
+                  />
+                </label>
+                <label><span className="sr-only">Kategori</span>
+                  <select aria-label="Kategori" value={requestFilterDraft.category_id} onChange={(event) => setRequestFilterDraft((current) => ({ ...current, category_id: event.target.value }))}>
+                    <option value="">Semua kategori</option>
+                    {categories.filter((item) => item.type === 'expense').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </select>
+                </label>
+                <label><span className="sr-only">Sumber dana</span>
+                  <select aria-label="Sumber dana" value={requestFilterDraft.wallet_id} onChange={(event) => setRequestFilterDraft((current) => ({ ...current, wallet_id: event.target.value }))}>
+                    <option value="">Semua kas/rekening</option>
+                    {wallets.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </select>
+                </label>
+                <label><span className="sr-only">Urutkan pengajuan</span>
+                  <select
+                    aria-label="Urutkan pengajuan"
+                    value={requestFilterDraft.sort}
+                    onChange={(event) => setRequestFilterDraft((current) => ({ ...current, sort: event.target.value }))}
+                  >
+                    <option value="newest">Paling baru</option>
+                    <option value="amount_desc">Nominal tertinggi</option>
+                  </select>
+                </label>
+                <details className="approval-advanced-filters">
+                  <summary>Filter lanjutan</summary>
+                  <div className="approval-advanced-grid">
+                    <label><span>Nominal minimum</span><input type="number" min="0" step="1" value={requestFilterDraft.amount_min} onChange={(event) => setRequestFilterDraft((current) => ({ ...current, amount_min: event.target.value }))} /></label>
+                    <label><span>Nominal maksimum</span><input type="number" min="0" step="1" value={requestFilterDraft.amount_max} onChange={(event) => setRequestFilterDraft((current) => ({ ...current, amount_max: event.target.value }))} /></label>
+                    <label><span>Diajukan mulai</span><input type="date" value={requestFilterDraft.date_from} onChange={(event) => setRequestFilterDraft((current) => ({ ...current, date_from: event.target.value }))} /></label>
+                    <label><span>Diajukan sampai</span><input type="date" value={requestFilterDraft.date_to} onChange={(event) => setRequestFilterDraft((current) => ({ ...current, date_to: event.target.value }))} /></label>
+                  </div>
+                </details>
+                <div className="approval-filter-actions">
+                  <button className="approval-button approval-button-primary" type="submit">Terapkan filter</button>
+                  <button className="approval-button approval-button-quiet" type="button" onClick={resetRequestFilters}>Reset</button>
+                </div>
+              </form>
+            </section>
+
+            <div className="approval-content-grid">
+              <section id="approval-history" className="approval-request-list" aria-label="Daftar pengajuan">
+                <div className="approval-list-heading">
+                  <div><h2>{requestFilters.status === 'pending' ? 'Antrean review' : 'Daftar pengajuan'}</h2><p>{shownPageInfo?.total ?? requestRows.length} pengajuan pada filter aktif</p></div>
+                  <span>Halaman {shownPageInfo?.currentPage ?? 1} dari {shownPageInfo?.lastPage ?? 1}</span>
+                </div>
+                {requestRows.length ? requestRows.map((item, index) => {
+                  const requesterName = item.requester?.name ?? 'Pemohon';
+                  const initials = requesterName.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+                  const createdAt = item.created_at
+                    ? new Date(item.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' })
+                    : 'Waktu tidak tersedia';
+                  return <article className="approval-request-card" key={item.id} style={{ '--approval-index': index }}>
+                    <header className="approval-card-header">
+                      <div className="approval-card-title">
+                        <span className="approval-request-icon" aria-hidden="true">▣</span>
+                        <div>
+                          <div className="approval-card-meta">
+                            <strong>REQ-{String(item.id).padStart(4, '0')}</strong>
+                            <span>{createdAt}</span>
+                          </div>
+                          <h3>{item.purpose}</h3>
+                        </div>
+                      </div>
+                      <div className="approval-card-amount">
+                        <strong>{currency(item.amount)}</strong>
+                        <span>{item.wallet?.name ?? 'Sumber dana tidak tersedia'}</span>
+                      </div>
+                    </header>
+                    <div className="approval-request-details">
+                      <div><span className="approval-avatar">{initials}</span><div><small>Diajukan oleh</small><strong>{requesterName}</strong><span>{roles[item.requester?.role] ?? 'Staff'}</span></div></div>
+                      <div><small>Kategori belanja</small><strong>{item.category?.name ?? 'Belum dipilih'}</strong></div>
+                      <div><small>Status</small><strong className={`approval-status approval-status-${item.status}`}>{requestStatusLabels[item.status] ?? item.status}</strong></div>
+                    </div>
+                    <div className="approval-reason">
+                      <span>Tujuan dan keterangan</span>
+                      <p>{item.description || 'Pemohon belum menambahkan keterangan tambahan.'}</p>
+                    </div>
+                    {item.decision_note && <div className="approval-decision-note"><strong>Catatan keputusan sebelumnya</strong><p>{item.decision_note}</p></div>}
+                    <div className="approval-evidence-row">
+                      <div className="approval-evidence-copy">
+                        <span className="approval-evidence-icon" aria-hidden="true">{item.has_attachment ? '▤' : '—'}</span>
+                        <div><strong>{item.has_attachment ? 'Bukti pendukung terlampir' : 'Belum ada bukti pendukung'}</strong><small>{item.has_attachment ? 'Periksa berkas melalui pratinjau privat sebelum memutuskan.' : 'Pertimbangkan minta revisi jika bukti diperlukan untuk verifikasi.'}</small></div>
+                      </div>
+                      {item.has_attachment && <button className="approval-button approval-button-quiet" type="button" disabled={loadingRequestEvidenceId === item.id} onClick={() => previewRequestEvidence(item)}>
+                        {loadingRequestEvidenceId === item.id ? 'Membuka bukti...' : 'Periksa bukti'}
+                      </button>}
+                    </div>
+                    {item.status === 'pending' ? <div className="approval-card-actions">
+                      <button className="approval-button approval-button-quiet" type="button" disabled={decidingRequestId === item.id} onClick={() => openRequestDecision(item, 'needs_revision')}>Minta revisi</button>
+                      <button className="approval-button approval-button-danger" type="button" disabled={decidingRequestId === item.id} onClick={() => openRequestDecision(item, 'reject')}>Tolak</button>
+                      <button className="approval-button approval-button-primary" type="button" disabled={decidingRequestId === item.id} onClick={() => decide(item, 'approve')}>
+                        {decidingRequestId === item.id ? 'Memproses...' : 'Setujui pengajuan'}
+                      </button>
+                    </div> : <div className="approval-card-footnote">
+                      {item.status === 'approved'
+                        ? 'Persetujuan tidak mengubah saldo. Staff mencatat pembayaran setelah pengeluaran benar-benar dilakukan.'
+                        : item.status === 'needs_revision'
+                          ? 'Menunggu pemohon memperbaiki dan mengirim ulang pengajuan.'
+                          : item.status === 'paid' ? `Pembayaran sudah dicatat${item.transaction_id ? ` sebagai transaksi #${item.transaction_id}` : ''}.`
+                            : item.decider?.name ? `Diputuskan oleh ${item.decider.name}.` : 'Tidak ada tindakan lanjutan untuk status ini.'}
+                    </div>}
+                  </article>;
+                }) : <div className="approval-empty-state">
+                  <span aria-hidden="true">✓</span>
+                  <h3>{requestFilters.status === 'pending' ? 'Antrean review kosong' : 'Tidak ada pengajuan ditemukan'}</h3>
+                  <p>{requestFilters.status === 'pending' ? 'Belum ada pengajuan yang menunggu keputusan Supervisor.' : 'Coba ubah status atau filter pencarian.'}</p>
+                </div>}
+                <PageControls pageInfo={shownPageInfo} onPageChange={changePage} />
+              </section>
+
+              <aside className="approval-guidance">
+                <section className="approval-guidance-card approval-boundary-card">
+                  <span className="approval-guidance-icon" aria-hidden="true">◇</span>
+                  <h2>Pemisahan kewenangan</h2>
+                  <p>Supervisor menilai dan memutuskan pengajuan. Persetujuan bukan pembayaran dan tidak langsung mengurangi saldo kas.</p>
+                  <ul>
+                    <li>Staff menjalankan pembelian dan mencatat pembayaran setelah transaksi terjadi.</li>
+                    <li>Minta revisi untuk melengkapi atau memperjelas pengajuan.</li>
+                    <li>Penolakan wajib disertai alasan yang dapat ditindaklanjuti.</li>
+                  </ul>
+                </section>
+                <section className="approval-guidance-card">
+                  <span className="approval-guidance-icon" aria-hidden="true">✓</span>
+                  <h2>Checklist review</h2>
+                  <ul>
+                    <li>Tujuan dan keterangan masuk akal untuk operasional usaha.</li>
+                    <li>Nominal, kategori, dan sumber dana sesuai kebutuhan.</li>
+                    <li>Periksa bukti jika dilampirkan; jangan menganggap bukti sudah tervalidasi otomatis.</li>
+                  </ul>
+                </section>
+              </aside>
+            </div>
+
+            {requestDecision && <div className="approval-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="approval-decision-title">
+              <button className="approval-modal-backdrop" type="button" aria-label="Tutup dialog" onClick={() => {
+                setRequestDecision(null);
+                setRequestDecisionNote('');
+                setError('');
+              }} />
+              <form className="approval-decision-modal" onSubmit={submitRequestDecision}>
+                <div className="approval-modal-heading">
+                  <span aria-hidden="true">{requestDecision.decision === 'needs_revision' ? '↻' : '!'}</span>
+                  <div><h2 id="approval-decision-title">{requestDecision.decision === 'needs_revision' ? 'Minta revisi pengajuan' : 'Tolak pengajuan'}</h2><p>REQ-{String(requestDecision.requestItem.id).padStart(4, '0')} · {requestDecision.requestItem.purpose}</p></div>
+                  <button type="button" aria-label="Tutup dialog" onClick={() => {
+                    setRequestDecision(null);
+                    setRequestDecisionNote('');
+                    setError('');
+                  }}>×</button>
+                </div>
+                <label className="approval-note-field">
+                  <span>{requestDecision.decision === 'needs_revision' ? 'Catatan untuk Staff' : 'Alasan penolakan'}</span>
+                  <textarea
+                    autoFocus
+                    required
+                    maxLength={2000}
+                    rows={4}
+                    value={requestDecisionNote}
+                    onChange={(event) => setRequestDecisionNote(event.target.value)}
+                    placeholder={requestDecision.decision === 'needs_revision' ? 'Jelaskan bagian atau dokumen yang perlu diperbaiki...' : 'Jelaskan alasan pengajuan tidak dapat disetujui...'}
+                  />
+                </label>
+                {error && <p className="approval-modal-error" role="alert">{error}</p>}
+                <div className="approval-modal-actions">
+                  <button className="approval-button approval-button-quiet" type="button" disabled={decidingRequestId !== null} onClick={() => {
+                    setRequestDecision(null);
+                    setRequestDecisionNote('');
+                    setError('');
+                  }}>Batal</button>
+                  <button className={`approval-button ${requestDecision.decision === 'reject' ? 'approval-button-danger' : 'approval-button-primary'}`} type="submit" disabled={!requestDecisionNote.trim() || decidingRequestId !== null}>
+                    {decidingRequestId !== null ? 'Mengirim...' : requestDecision.decision === 'needs_revision' ? 'Kirim instruksi revisi' : 'Catat penolakan'}
+                  </button>
+                </div>
+              </form>
+            </div>}
+
+            {requestEvidencePreview && <div className="approval-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="approval-evidence-title">
+              <button className="approval-modal-backdrop" type="button" aria-label="Tutup pratinjau bukti" onClick={() => setRequestEvidencePreview(null)} />
+              <section className="approval-evidence-modal">
+                <header className="approval-modal-heading">
+                  <span aria-hidden="true">▤</span>
+                  <div><h2 id="approval-evidence-title">Bukti pengajuan</h2><p>REQ-{String(requestEvidencePreview.requestId).padStart(4, '0')} · {requestEvidencePreview.requester}</p></div>
+                  <button type="button" aria-label="Tutup pratinjau" onClick={() => setRequestEvidencePreview(null)}>×</button>
+                </header>
+                <div className="approval-evidence-preview">
+                  {requestEvidencePreview.contentType.startsWith('image/')
+                    ? <img src={requestEvidencePreview.url} alt={`Bukti pengajuan ${requestEvidencePreview.purpose}`} />
+                    : requestEvidencePreview.contentType.includes('pdf')
+                      ? <iframe title={`Bukti pengajuan ${requestEvidencePreview.purpose}`} src={requestEvidencePreview.url} />
+                      : <p>Pratinjau tidak tersedia untuk tipe berkas ini. <a href={requestEvidencePreview.url} target="_blank" rel="noreferrer">Buka berkas</a></p>}
+                </div>
+                <footer className="approval-modal-actions">
+                  <a className="approval-button approval-button-quiet" href={requestEvidencePreview.url} target="_blank" rel="noreferrer">Buka di tab baru</a>
+                  <button className="approval-button approval-button-primary" type="button" onClick={() => setRequestEvidencePreview(null)}>Tutup</button>
+                </footer>
+              </section>
+            </div>}
+          </div>
+        ) : (
           <>
-            {user?.role === 'staff' && <form className="business-panel business-form" onSubmit={submit}>
-              <h2>Ajukan pengeluaran</h2>
-              <p>Pengajuan tidak mengurangi saldo. Catat pembayaran setelah disetujui dan benar-benar dibayarkan.</p>
+            {isStaff && <form id="expense-request-form" className="business-panel business-form" onSubmit={submit}>
+              <h2>{resubmittingRequest ? 'Perbaiki pengajuan' : 'Ajukan pengeluaran'}</h2>
+              <p>{resubmittingRequest
+                ? 'Perbarui rincian sesuai catatan Supervisor. Pengajuan akan kembali menunggu keputusan.'
+                : 'Pengajuan tidak mengurangi saldo. Catat pembayaran setelah disetujui dan benar-benar dibayarkan.'}</p>
               <div className="business-form-grid">
                 <Field label="Tujuan"><input name="purpose" value={form.purpose ?? ''} onChange={setField} required /></Field>
                 <Field label="Nominal"><input name="amount" type="number" min="1" step="0.01" value={form.amount ?? ''} onChange={setField} required /></Field>
                 <Field label="Kategori"><select name="category_id" value={form.category_id ?? ''} onChange={setField}><option value="">Pilih kategori</option>{categories.filter((item) => item.type === 'expense').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
                 <Field label="Sumber dana"><select name="wallet_id" value={form.wallet_id ?? ''} onChange={setField} required><option value="">Pilih kas/rekening</option>{activeWallets.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
                 <Field label="Keterangan"><input name="description" value={form.description ?? ''} onChange={setField} /></Field>
-                <Field label="Bukti pendukung (PDF/JPG/PNG, maks. 5 MB)"><input name="attachment" type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={setField} /></Field>
+                <Field label={resubmittingRequest ? 'Bukti baru (opsional; mengganti bukti lama)' : 'Bukti pendukung (opsional, PDF/JPG/PNG maks. 5 MB)'}><input name="attachment" type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={setField} /></Field>
               </div>
-              <button className="business-button" disabled={saving}>Kirim pengajuan</button>
+              <div className="business-actions">
+                <button className="business-button" disabled={saving}>{saving ? 'Mengirim...' : resubmittingRequest ? 'Kirim ulang untuk review' : 'Kirim pengajuan'}</button>
+                {resubmittingRequest && <button className="business-button secondary" type="button" onClick={() => {
+                  setResubmittingRequest(null);
+                  setForm({ purpose: '', amount: '', category_id: '', wallet_id: '', description: '', attachment: null });
+                }}>Batal perbaikan</button>}
+              </div>
             </form>}
             <div className="owner-metrics">
               <article><span>Total · semua status</span><strong>{requestSummary?.total_count ?? shownPageInfo?.total ?? requestRows.length}</strong><small>{currency(requestSummary?.total_amount ?? 0)}</small></article>
@@ -1398,18 +2093,39 @@ function BusinessWorkspace() {
                 <button className="business-button" onClick={() => decide(item.id, 'approve')}>Setujui</button>
                 <button className="business-button secondary" onClick={() => decide(item.id, 'reject')}>Tolak</button>
               </div>}
-              {user?.role === 'staff' && item.status === 'approved' && <button className="business-button" onClick={() => payRequest(item)}>Catat sudah dibayar</button>}
+              {isStaff && item.status === 'needs_revision' && <button className="business-button secondary" type="button" onClick={() => prepareRequestRevision(item)}>Perbaiki pengajuan</button>}
+              {isStaff && item.status === 'approved' && <button className="business-button" type="button" onClick={() => payRequest(item)}>Catat sudah dibayar</button>}
               {item.decision_note && <small className="business-decision-note">Catatan: {item.decision_note}</small>}
               {item.transaction_id && <small>Transaksi #{item.transaction_id} · saldo sudah diperbarui</small>}
             </article>)}{!visibleRequests.length && <p className="business-muted">Tidak ada pengajuan yang sesuai.</p>}</div>}
             <PageControls pageInfo={shownPageInfo} onPageChange={changePage} />
             </section>
           </>
-        )}
+        ))}
 
         {section === 'users' && isOwner && <UserManagement />}
 
-        {section === 'debts' && (
+        {section === 'debts' && isSupervisor && (
+          <SupervisorDebtMonitoring
+            debts={debtRows}
+            summary={debtSummary}
+            alerts={debtAlerts}
+            businessName={user?.business?.business_name}
+            filters={debtFilters}
+            filterDraft={debtFilterDraft}
+            onFilterDraftChange={setDebtFilterDraft}
+            onSelectTab={selectDebtTab}
+            onApplyFilters={applyDebtFilters}
+            onResetFilters={resetDebtFilters}
+            onExport={exportDebts}
+            exporting={exportingDebts}
+            pageInfo={shownPageInfo}
+            onPageChange={changePage}
+            onRefresh={() => setRefresh((value) => value + 1)}
+          />
+        )}
+
+        {section === 'debts' && !isSupervisor && (
           <>
             <div className="owner-page-heading debt-page-heading">
               <div>
@@ -1535,7 +2251,167 @@ function BusinessWorkspace() {
           </>
         )}
 
-        {section === 'reconciliations' && (
+        {section === 'reconciliations' && isSupervisor ? (
+          <div className="supervisor-reconciliation">
+            <header className="supervisor-reconciliation-hero">
+              <div>
+                <span className="supervisor-reconciliation-kicker">PENGAWASAN KAS · REVIEW SUPERVISOR</span>
+                <h1>Review &amp; Rekonsiliasi Kas</h1>
+                <p>Bandingkan saldo sistem dengan hasil hitung yang dikirim Staff. Review hanya mencatat hasil pemeriksaan; tidak memindahkan atau mengubah saldo kas.</p>
+              </div>
+              <button className="business-button secondary" type="button" onClick={exportReconciliations} disabled={exportingReconciliations}>
+                {exportingReconciliations ? 'Menyiapkan ekspor...' : '↓ Ekspor riwayat CSV'}
+              </button>
+            </header>
+
+            <section className="supervisor-reconciliation-metrics" aria-label="Ringkasan rekonsiliasi">
+              <article><span>Menunggu review</span><strong>{reconciliationSummary?.pending_count ?? 0}</strong><small>Hasil hitung perlu diperiksa</small></article>
+              <article><span>Perlu hitung ulang</span><strong>{reconciliationSummary?.needs_recount_count ?? 0}</strong><small>Menunggu tindak lanjut Staff</small></article>
+              <article><span>Sudah direview</span><strong>{reconciliationSummary?.reviewed_count ?? 0}</strong><small>Keputusan tercatat pada audit</small></article>
+              <article><span>Total selisih absolut</span><strong>{currency(reconciliationSummary?.total_absolute_difference ?? 0)}</strong><small>Ringkasan pada filter aktif</small></article>
+            </section>
+
+            <div className="supervisor-reconciliation-layout">
+              <div className="supervisor-reconciliation-main">
+                {pendingReconciliations.length > 0 ? <section className="supervisor-reconciliation-queue">
+                  <div className="supervisor-reconciliation-section-heading">
+                    <div><h2>Antrean verifikasi</h2><p>{reconciliationSummary?.pending_count ?? pendingReconciliations.length} hasil menunggu pemeriksaan Supervisor.</p></div>
+                    <span className="reconciliation-queue-badge">{pendingReconciliations.length} di halaman ini</span>
+                  </div>
+                  {pendingReconciliations.map((item, index) => {
+                    const difference = Number(item.difference);
+                    return <article className="supervisor-reconciliation-card" key={item.id} style={{ '--reconciliation-index': index }}>
+                      <header>
+                        <div>
+                          <span className="supervisor-reconciliation-reference">REC-{String(item.id).padStart(4, '0')} · {item.reconciled_at}</span>
+                          <h3>{item.wallet?.name ?? 'Kas/rekening'} · hasil hitung Staff</h3>
+                          <p>Dikirim oleh {item.creator?.name ?? 'Staff'} · status {reconciliationStatusLabels[item.status]}</p>
+                        </div>
+                        <span className={`reconciliation-variance ${difference === 0 ? 'is-balanced' : difference < 0 ? 'is-short' : 'is-surplus'}`}>
+                          {difference === 0 ? 'Sesuai' : difference < 0 ? 'Selisih kurang' : 'Selisih lebih'} · {currency(difference)}
+                        </span>
+                      </header>
+                      <div className="supervisor-reconciliation-comparison">
+                        <div><span>Saldo sistem</span><strong>{currency(item.system_balance)}</strong></div>
+                        <span aria-hidden="true">−</span>
+                        <div><span>Hasil hitung fisik</span><strong>{currency(item.counted_balance)}</strong></div>
+                        <span aria-hidden="true">=</span>
+                        <div className="reconciliation-result"><span>Selisih</span><strong>{currency(difference)}</strong></div>
+                      </div>
+                      <div className="supervisor-reconciliation-note">
+                        <span>Catatan Staff</span>
+                        <p>{item.notes || 'Staff tidak menambahkan catatan.'}</p>
+                      </div>
+                      <footer>
+                        <span>Pastikan tanggal, kas/rekening, nominal, dan catatan sudah ditinjau sebelum menyelesaikan review.</span>
+                        <div>
+                          <button className="business-button secondary" type="button" onClick={() => reviewReconciliation(item, 'request-recount')}>Minta hitung ulang</button>
+                          <button className="business-button" type="button" onClick={() => reviewReconciliation(item, 'review')}>Catat review</button>
+                        </div>
+                      </footer>
+                    </article>;
+                  })}
+                </section> : <section className="supervisor-reconciliation-empty">
+                  <span aria-hidden="true">✓</span>
+                  <h2>Tidak ada hasil yang menunggu review</h2>
+                  <p>Hasil hitung fisik yang dikirim Staff akan muncul di antrean ini.</p>
+                </section>}
+
+                {reconciliationsNeedingRecount.length > 0 && <section className="supervisor-recount-followups">
+                  <div className="supervisor-reconciliation-section-heading">
+                    <div><h2>Menunggu hitung ulang</h2><p>Catatan berikut sudah dikembalikan kepada Staff pencatat.</p></div>
+                  </div>
+                  {reconciliationsNeedingRecount.map((item) => <article key={item.id}>
+                    <div><strong>REC-{String(item.id).padStart(4, '0')} · {item.wallet?.name ?? 'Kas/rekening'}</strong><span>{item.creator?.name ?? 'Staff'} · {item.reconciled_at}</span></div>
+                    <p>{item.review_notes || 'Supervisor meminta Staff memeriksa dan mengirim ulang hasil hitung.'}</p>
+                  </article>)}
+                </section>}
+              </div>
+
+              <aside className="supervisor-reconciliation-aside">
+                <section className="supervisor-reconciliation-guide">
+                  <span className="reconciliation-guide-icon" aria-hidden="true">◇</span>
+                  <h2>Batas review Supervisor</h2>
+                  <p>Supervisor memeriksa laporan dan mencatat hasil review. Penghitungan fisik dilakukan Staff.</p>
+                  <ul>
+                    <li>Bandingkan hasil hitung dengan saldo sistem pada tanggal yang sama.</li>
+                    <li>Minta hitung ulang dengan catatan bila data belum meyakinkan.</li>
+                    <li>Review atau selisih tidak mengubah saldo dan tidak membuat transaksi.</li>
+                    <li>Tidak ada batas toleransi selisih yang dikonfigurasi; jangan anggap selisih otomatis wajar.</li>
+                  </ul>
+                </section>
+                <section className="supervisor-reconciliation-balances">
+                  <div><div><h2>Saldo kas &amp; rekening</h2><p>Informasi read-only · kewenangan Owner</p></div><span aria-hidden="true">▤</span></div>
+                  {wallets.map((wallet) => <article key={wallet.id}>
+                    <span><i aria-hidden="true">{wallet.type === 'bank' ? '▤' : '◉'}</i><span><strong>{wallet.name}</strong><small>{wallet.type === 'bank' ? 'Rekening bank' : wallet.type === 'cash' ? 'Kas tunai' : 'Sumber dana lainnya'}</small></span></span>
+                    <strong>{currency(wallet.balance)}</strong>
+                  </article>)}
+                  {!wallets.length && <p className="business-muted">Belum ada data kas/rekening.</p>}
+                  <small>Saldo ditampilkan untuk pemantauan. Supervisor tidak dapat menyetor, memindahkan, atau mengoreksi saldo.</small>
+                </section>
+              </aside>
+            </div>
+
+            <section className="supervisor-reconciliation-history">
+              <div className="supervisor-reconciliation-section-heading">
+                <div><h2>Riwayat rekonsiliasi</h2><p>{shownPageInfo?.total ?? reconciliationRows.length} hasil pada filter aktif.</p></div>
+                <button className="business-button secondary" type="button" onClick={() => document.getElementById('supervisor-reconciliation-filters')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Filter riwayat</button>
+              </div>
+              <form id="supervisor-reconciliation-filters" className="reconciliation-filters" onSubmit={applyReconciliationFilters}>
+                <Field label="Cari"><input value={reconciliationFilterDraft.search} onChange={(event) => setReconciliationFilterDraft((current) => ({ ...current, search: event.target.value }))} placeholder="ID, catatan, pencatat..." /></Field>
+                <Field label="Status"><select value={reconciliationFilterDraft.status} onChange={(event) => setReconciliationFilterDraft((current) => ({ ...current, status: event.target.value }))}><option value="all">Semua status</option><option value="pending">Menunggu review</option><option value="needs_recount">Perlu hitung ulang</option><option value="reviewed">Sudah direview</option></select></Field>
+                <Field label="Kas/rekening"><select value={reconciliationFilterDraft.wallet_id} onChange={(event) => setReconciliationFilterDraft((current) => ({ ...current, wallet_id: event.target.value }))}><option value="">Semua sumber dana</option>{wallets.map((wallet) => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}</select></Field>
+                <Field label="Dari tanggal"><input type="date" value={reconciliationFilterDraft.date_from} onChange={(event) => setReconciliationFilterDraft((current) => ({ ...current, date_from: event.target.value }))} /></Field>
+                <Field label="Sampai tanggal"><input type="date" value={reconciliationFilterDraft.date_to} onChange={(event) => setReconciliationFilterDraft((current) => ({ ...current, date_to: event.target.value }))} /></Field>
+                <div className="reconciliation-filter-actions"><button className="business-button" type="submit">Terapkan</button><button className="business-button secondary" type="button" onClick={resetReconciliationFilters}>Reset</button></div>
+              </form>
+              <DataTable headers={['ID / Tanggal', 'Kas/rekening', 'Saldo sistem', 'Hasil hitung', 'Selisih', 'Status', 'Catatan Staff / review', 'Pencatat / reviewer', 'Aksi']} rows={visibleReconciliations.map((item) => [
+                <><strong>REC-{String(item.id).padStart(4, '0')}</strong><br />{item.reconciled_at}</>,
+                item.wallet?.name ?? '-',
+                currency(item.system_balance),
+                currency(item.counted_balance),
+                <strong className={Number(item.difference) === 0 ? '' : 'reconciliation-difference'}>{currency(item.difference)}</strong>,
+                <span className={`business-status status-${item.status}`}>{reconciliationStatusLabels[item.status] ?? item.status}</span>,
+                <>{item.notes || '-'}{item.review_notes && <small className="reconciliation-review-note">{item.review_notes}</small>}</>,
+                `${item.creator?.name ?? 'Pengguna'}${item.reviewer?.name ? ` / ${item.reviewer.name}` : ''}`,
+                item.status === 'pending' ? <div className="supervisor-reconciliation-table-actions">
+                  <button className="business-button secondary" type="button" onClick={() => reviewReconciliation(item, 'request-recount')}>Hitung ulang</button>
+                  <button className="business-button" type="button" onClick={() => reviewReconciliation(item, 'review')}>Review</button>
+                </div> : '-',
+              ])} />
+              <PageControls pageInfo={shownPageInfo} onPageChange={changePage} />
+            </section>
+
+            {reconciliationDecision && <div className="supervisor-reconciliation-modal" role="dialog" aria-modal="true" aria-labelledby="reconciliation-decision-title">
+              <button className="supervisor-reconciliation-modal-backdrop" type="button" aria-label="Tutup dialog" onClick={() => {
+                setReconciliationDecision(null);
+                setReconciliationReviewNote('');
+                setError('');
+              }} />
+              <form className="supervisor-reconciliation-modal-card" onSubmit={submitReconciliationDecision}>
+                <header><span aria-hidden="true">{reconciliationDecision.decision === 'request-recount' ? '↻' : '✓'}</span><div>
+                  <h2 id="reconciliation-decision-title">{reconciliationDecision.decision === 'request-recount' ? 'Minta hitung ulang' : 'Catat hasil review'}</h2>
+                  <p>REC-{String(reconciliationDecision.item.id).padStart(4, '0')} · {reconciliationDecision.item.wallet?.name ?? 'Kas/rekening'}</p>
+                </div><button type="button" aria-label="Tutup dialog" onClick={() => {
+                  setReconciliationDecision(null);
+                  setReconciliationReviewNote('');
+                  setError('');
+                }}>×</button></header>
+                <label><span>{reconciliationDecision.decision === 'request-recount' ? 'Alasan dan petunjuk untuk Staff (wajib)' : 'Catatan review (opsional)'}</span>
+                  <textarea rows={4} maxLength={2000} required={reconciliationDecision.decision === 'request-recount'} value={reconciliationReviewNote} onChange={(event) => setReconciliationReviewNote(event.target.value)} placeholder={reconciliationDecision.decision === 'request-recount' ? 'Jelaskan bagian yang harus dihitung atau diperiksa kembali...' : 'Catat hal penting dari hasil review...'} />
+                </label>
+                {error && <p className="supervisor-reconciliation-modal-error" role="alert">{error}</p>}
+                <footer><button className="business-button secondary" type="button" disabled={savingReconciliationDecision} onClick={() => {
+                  setReconciliationDecision(null);
+                  setReconciliationReviewNote('');
+                  setError('');
+                }}>Batal</button><button className="business-button" type="submit" disabled={savingReconciliationDecision || (reconciliationDecision.decision === 'request-recount' && !reconciliationReviewNote.trim())}>
+                  {savingReconciliationDecision ? 'Menyimpan...' : reconciliationDecision.decision === 'request-recount' ? 'Kirim permintaan' : 'Simpan review'}
+                </button></footer>
+              </form>
+            </div>}
+          </div>
+        ) : section === 'reconciliations' && (
           <>
             <div className="owner-page-heading reconciliation-heading">
               <div><span className="owner-kicker">KONTROL SALDO KAS & REKENING</span><h2>Rekonsiliasi Kas</h2><p>Bandingkan saldo sistem dengan hasil hitung dan tindak lanjuti melalui review Supervisor.</p></div>
@@ -1551,16 +2427,28 @@ function BusinessWorkspace() {
                 }}>{reconciliationFormOpen ? 'Tutup form' : '＋ Input hasil hitung'}</button>}
               </div>
             </div>
-            {(!isOwner || reconciliationFormOpen) && <form className="business-panel business-form owner-editor" onSubmit={submit}>
-              <h2>Input hasil hitung kas/rekening</h2>
-              <p>Pengajuan rekonsiliasi tidak mengubah saldo; hasilnya menunggu review sesuai izin role.</p>
+            {(!isOwner || reconciliationFormOpen) && <form id="reconciliation-entry-form" className="business-panel business-form owner-editor" onSubmit={submit}>
+              <h2>{resubmittingReconciliation ? 'Perbaiki hasil hitung' : 'Input hasil hitung kas/rekening'}</h2>
+              <p>{resubmittingReconciliation
+                ? 'Periksa kembali catatan Supervisor, lalu kirim hasil hitung ulang untuk review.'
+                : 'Pengajuan rekonsiliasi tidak mengubah saldo; hasilnya menunggu review Supervisor.'}</p>
+              {resubmittingReconciliation && reconciliationRows.find((item) => item.id === resubmittingReconciliation)?.review_notes
+                && <div className="reconciliation-review-note">
+                  <strong>Catatan Supervisor</strong>
+                  <span>{reconciliationRows.find((item) => item.id === resubmittingReconciliation).review_notes}</span>
+                </div>}
               <div className="business-form-grid">
                 <Field label="Kas/rekening"><select name="wallet_id" value={form.wallet_id ?? ''} onChange={setField} required><option value="">Pilih sumber dana</option>{activeWallets.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
                 <Field label="Tanggal"><input name="reconciled_at" type="date" value={form.reconciled_at || today()} onChange={setField} required /></Field>
                 <Field label="Saldo hasil hitung"><input name="counted_balance" type="number" min="0" step="0.01" value={form.counted_balance ?? ''} onChange={setField} required /></Field>
                 <Field label="Catatan"><input name="notes" value={form.notes ?? ''} onChange={setField} /></Field>
               </div>
-              <button className="business-button" disabled={saving}>Kirim untuk review</button>
+              <button className="business-button" disabled={saving}>{saving ? 'Mengirim...' : resubmittingReconciliation ? 'Kirim ulang untuk review' : 'Kirim untuk review'}</button>
+              {resubmittingReconciliation && <button className="business-button secondary" type="button" onClick={() => {
+                setResubmittingReconciliation(null);
+                setShowReconciliationForm(false);
+                setForm({ wallet_id: '', reconciled_at: today(), counted_balance: '', notes: '' });
+              }}>Batal hitung ulang</button>}
               {isOwner && <button className="business-button secondary" type="button" onClick={() => {
                 setShowReconciliationForm(false);
                 if (location.state?.openReconciliationForm) navigate(location.pathname, { replace: true, state: null });
@@ -1576,7 +2464,6 @@ function BusinessWorkspace() {
               <div><strong>Perlu ditinjau Supervisor</strong><span>
                 {pendingDifference.wallet?.name ?? 'Sumber dana'} · {pendingDifference.reconciled_at} · selisih {currency(pendingDifference.difference)}
               </span></div>
-              {isSupervisor && <button className="business-button secondary" type="button" onClick={() => reviewReconciliation(pendingDifference.id)}>Review hasil</button>}
             </section>}
             <section className="reconciliation-overview">
               <div className="business-panel reconciliation-breakdown">
@@ -1609,7 +2496,7 @@ function BusinessWorkspace() {
               </div>
               <form className="reconciliation-filters" onSubmit={applyReconciliationFilters}>
                 <Field label="Cari"><input value={reconciliationFilterDraft.search} onChange={(event) => setReconciliationFilterDraft((current) => ({ ...current, search: event.target.value }))} placeholder="ID, catatan, pencatat..." /></Field>
-                <Field label="Status"><select value={reconciliationFilterDraft.status} onChange={(event) => setReconciliationFilterDraft((current) => ({ ...current, status: event.target.value }))}><option value="all">Semua status</option><option value="pending">Menunggu review</option><option value="reviewed">Sudah direview</option></select></Field>
+                <Field label="Status"><select value={reconciliationFilterDraft.status} onChange={(event) => setReconciliationFilterDraft((current) => ({ ...current, status: event.target.value }))}><option value="all">Semua status</option><option value="pending">Menunggu review</option><option value="needs_recount">Perlu hitung ulang</option><option value="reviewed">Sudah direview</option></select></Field>
                 <Field label="Kas/rekening"><select value={reconciliationFilterDraft.wallet_id} onChange={(event) => setReconciliationFilterDraft((current) => ({ ...current, wallet_id: event.target.value }))}><option value="">Semua sumber dana</option>{wallets.map((wallet) => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}</select></Field>
                 <Field label="Dari tanggal"><input type="date" value={reconciliationFilterDraft.date_from} onChange={(event) => setReconciliationFilterDraft((current) => ({ ...current, date_from: event.target.value }))} /></Field>
                 <Field label="Sampai tanggal"><input type="date" value={reconciliationFilterDraft.date_to} onChange={(event) => setReconciliationFilterDraft((current) => ({ ...current, date_to: event.target.value }))} /></Field>
@@ -1620,8 +2507,11 @@ function BusinessWorkspace() {
                 currency(item.system_balance), currency(item.counted_balance),
                 <strong className={Number(item.difference) === 0 ? '' : 'reconciliation-difference'}>{currency(item.difference)}</strong>,
                 <span className={`business-status status-${item.status}`}>{reconciliationStatusLabels[item.status] ?? item.status}</span>,
-                item.notes || '-', `${item.creator?.name ?? 'Pengguna'}${item.reviewer?.name ? ` / ${item.reviewer.name}` : ''}`,
-                isSupervisor && item.status === 'pending' ? <button className="business-button secondary" type="button" onClick={() => reviewReconciliation(item.id)}>Review</button> : '-',
+                <>{item.notes || '-'}{item.review_notes && <small className="reconciliation-review-note">{item.review_notes}</small>}</>,
+                `${item.creator?.name ?? 'Pengguna'}${item.reviewer?.name ? ` / ${item.reviewer.name}` : ''}`,
+                isStaff && item.status === 'needs_recount' && item.created_by === user?.id
+                  ? <button className="business-button secondary" type="button" onClick={() => prepareReconciliationResubmission(item)}>Perbaiki &amp; kirim ulang</button>
+                  : '-',
               ])} />
               <PageControls pageInfo={shownPageInfo} onPageChange={changePage} />
             </section>

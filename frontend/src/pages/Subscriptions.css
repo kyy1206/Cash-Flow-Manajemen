@@ -314,6 +314,35 @@
   box-shadow: 0 3px 12px rgba(15, 23, 42, .025);
 }
 
+.subscription-metric-card,
+.subscription-upcoming-card,
+.subscription-breakdown-card,
+.subscription-savings-card,
+.subscription-table-section {
+  animation: subscription-enter .32s ease both;
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+
+.subscription-metric-card:hover,
+.subscription-upcoming-card:hover,
+.subscription-breakdown-card:hover,
+.subscription-savings-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, .07);
+}
+
+@keyframes subscription-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .subscription-metric-card {
   position: relative;
   min-height: 146px;
@@ -633,6 +662,24 @@
 .subscription-table-tools .subscription-button {
   min-height: 34px;
   padding: 7px 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .subscription-metric-card,
+  .subscription-upcoming-card,
+  .subscription-breakdown-card,
+  .subscription-savings-card,
+  .subscription-table-section {
+    animation: none;
+    transition: none;
+  }
+
+  .subscription-metric-card:hover,
+  .subscription-upcoming-card:hover,
+  .subscription-breakdown-card:hover,
+  .subscription-savings-card:hover {
+    transform: none;
+  }
 }
 
 .subscription-table-scroll {

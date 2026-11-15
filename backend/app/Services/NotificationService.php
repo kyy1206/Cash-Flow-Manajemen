@@ -9,6 +9,16 @@ use Carbon\CarbonImmutable;
 
 class NotificationService
 {
+    public function syncBudgetAlertsForBusinessDate(User $user, string $date): void
+    {
+        $ownerId = (int) ($user->business?->owner_user_id ?? $user->id);
+        $this->syncBudgetAlertsForPeriod(
+            User::query()->findOrFail($ownerId),
+            (int) substr($date, 0, 4),
+            (int) substr($date, 5, 2),
+        );
+    }
+
     public function syncBudgetAlertsForPeriod(User $user, int $year, int $month): void
     {
         $plan = $user->monthlyPlans()

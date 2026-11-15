@@ -5,12 +5,15 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Debt;
+use App\Models\DebtSupervisorAction;
+use App\Models\Notification;
 use App\Models\Transaction;
 use App\Models\Wallet;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class DebtController extends Controller
 {
@@ -24,6 +27,8 @@ class DebtController extends Controller
         ]);
         $today = CarbonImmutable::today();
         $nextSevenDays = $today->addDays(7);
+        $sevenDaysAgo = $today->subDays(7)->startOfDay();
+        $fourteenDaysAgo = $today->subDays(14)->startOfDay();
         $baseQuery = Debt::query()
             ->when(
                 $request->user()->isRole('staff'),
@@ -45,7 +50,10 @@ class DebtController extends Controller
             COALESCE(SUM(CASE WHEN type = 'payable' AND status = 'open' AND due_date >= ? AND due_date <= ? THEN remaining_amount ELSE 0 END), 0) as payable_due_0_7_amount,
             COALESCE(SUM(CASE WHEN type = 'payable' AND status = 'open' AND due_date > ? AND due_date <= ? THEN remaining_amount ELSE 0 END), 0) as payable_due_8_14_amount,
             COALESCE(SUM(CASE WHEN type = 'payable' AND status = 'open' AND due_date > ? THEN remaining_amount ELSE 0 END), 0) as payable_due_15_plus_amount,
-            COALESCE(SUM(CASE WHEN type = 'payable' AND status = 'open' AND due_date IS NULL THEN remaining_amount ELSE 0 END), 0) as payable_no_due_amount",
+            COALESCE(SUM(CASE WHEN type = 'payable' AND status = 'open' AND due_date IS NULL THEN remaining_amount ELSE 0 END), 0) as payable_no_due_amount,
+            COALESCE(SUM(CASE WHEN type = 'receivable' AND status = 'open' AND created_at >= ? THEN remaining_amount ELSE 0 END), 0) as receivable_age_0_7_amount,
+            COALESCE(SUM(CASE WHEN type = 'receivable' AND status = 'open' AND created_at >= ? AND created_at < ? THEN remaining_amount ELSE 0 END), 0) as receivable_age_8_14_amount,
+            COALESCE(SUM(CASE WHEN type = 'receivable' AND status = 'open' AND created_at < ? THEN remaining_amount ELSE 0 END), 0) as receivable_age_15_plus_amount",
             [
                 $today->toDateString(),
                 $today->toDateString(), $nextSevenDays->toDateString(),
@@ -54,6 +62,9 @@ class DebtController extends Controller
                 $today->toDateString(), $nextSevenDays->toDateString(),
                 $nextSevenDays->toDateString(), $today->addDays(14)->toDateString(),
                 $today->addDays(14)->toDateString(),
+                $sevenDaysAgo->toDateTimeString(),
+                $fourteenDaysAgo->toDateTimeString(), $sevenDaysAgo->toDateTimeString(),
+                $fourteenDaysAgo->toDateTimeString(),
             ],
         )->first();
         $summary = [
@@ -73,10 +84,13 @@ class DebtController extends Controller
             'payable_due_8_14_amount' => (float) $summaryRow->payable_due_8_14_amount,
             'payable_due_15_plus_amount' => (float) $summaryRow->payable_due_15_plus_amount,
             'payable_no_due_amount' => (float) $summaryRow->payable_no_due_amount,
+            'receivable_age_0_7_amount' => (float) $summaryRow->receivable_age_0_7_amount,
+            'receivable_age_8_14_amount' => (float) $summaryRow->receivable_age_8_14_amount,
+            'receivable_age_15_plus_amount' => (float) $summaryRow->receivable_age_15_plus_amount,
         ];
 
         $query = (clone $baseQuery)
-            ->with('creator:id,name')
+            ->with(['creator:id,name', 'supervisorActions.user:id,name'])
             ->when(
                 isset($validated['type']) && $validated['type'] !== 'all',
                 fn ($query) => $query->where('type', $validated['type']),
@@ -136,6 +150,12 @@ class DebtController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        abort_if(
+            $request->user()->isRole('supervisor'),
+            403,
+            'Supervisor hanya meninjau dan meneruskan catatan utang/piutang; pencatatan dilakukan oleh Owner atau Staff.',
+        );
+
         $validated = $request->validate([
             'type' => ['required', 'in:receivable,payable'],
             'counterparty' => ['required', 'string', 'max:255'],
@@ -163,9 +183,19 @@ class DebtController extends Controller
     public function settle(Request $request, Debt $debt): JsonResponse
     {
         abort_if(
+            $request->user()->isRole('supervisor'),
+            403,
+            'Supervisor tidak mencatat pembayaran atau penerimaan kas.',
+        );
+        abort_if(
             $request->user()->isRole('staff') && $debt->created_by !== $request->user()->id,
             404,
             'Utang/piutang tidak ditemukan.',
+        );
+        abort_if(
+            $debt->type === 'payable' && ! $request->user()->isRole('owner'),
+            403,
+            'Pembayaran utang supplier hanya dapat dicatat oleh Owner.',
         );
 
         $validated = $request->validate([
@@ -207,7 +237,118 @@ class DebtController extends Controller
         return response()->json(['data' => $transaction], 201);
     }
 
-    private function audit(Request $request, string $action, Debt $debt, string $description): void
+    public function storeSupervisorAction(Request $request, Debt $debt): JsonResponse
+    {
+        $validated = $request->validate([
+            'action' => ['required', 'in:verification,follow_up'],
+            'note' => ['required', 'string', 'min:5', 'max:2000'],
+        ]);
+        $expectedType = $validated['action'] === 'verification' ? 'payable' : 'receivable';
+        if ($debt->type !== $expectedType) {
+            throw ValidationException::withMessages([
+                'action' => [$validated['action'] === 'verification'
+                    ? 'Catatan verifikasi hanya berlaku untuk utang supplier.'
+                    : 'Catatan follow-up hanya berlaku untuk piutang pelanggan.'],
+            ]);
+        }
+
+        $action = DB::transaction(function () use ($request, $debt, $validated): DebtSupervisorAction {
+            $action = $debt->supervisorActions()->create([
+                'user_id' => $request->user()->id,
+                'action' => $validated['action'],
+                'note' => trim($validated['note']),
+            ]);
+
+            if ($validated['action'] === 'follow_up') {
+                $debt->loadMissing('creator');
+                if ($debt->creator?->isRole('staff')) {
+                    Notification::query()->create([
+                        'user_id' => $debt->creator->id,
+                        'notification_key' => 'debt-follow-up:'.$action->id,
+                        'type' => 'debt_follow_up',
+                        'message' => sprintf(
+                            'Supervisor memberi arahan tindak lanjut piutang %s: %s',
+                            $debt->counterparty,
+                            trim($validated['note']),
+                        ),
+                    ]);
+                }
+            }
+
+            return $action;
+        });
+        $this->audit(
+            $request,
+            'debt.supervisor_'.$validated['action'],
+            $debt,
+            'Supervisor menambahkan catatan '.$validated['action'],
+            ['action_id' => $action->id, 'action' => $action->action, 'note' => $action->note],
+        );
+
+        return response()->json([
+            'message' => 'Catatan Supervisor berhasil disimpan.',
+            'data' => $action->load('user:id,name'),
+        ], 201);
+    }
+
+    public function escalateToOwner(Request $request, Debt $debt): JsonResponse
+    {
+        abort_unless($debt->type === 'payable' && $debt->status === 'open', 422, 'Hanya utang supplier yang masih terbuka dapat diteruskan ke Owner.');
+        abort_unless(
+            $debt->supervisorActions()->where('action', 'verification')->exists(),
+            422,
+            'Tambahkan catatan pemeriksaan faktur sebelum meneruskan tagihan ke Owner.',
+        );
+        abort_if(
+            $debt->supervisorActions()->where('action', 'escalation')->exists(),
+            409,
+            'Tagihan ini sudah pernah diteruskan kepada Owner.',
+        );
+
+        $validated = $request->validate([
+            'note' => ['required', 'string', 'min:5', 'max:2000'],
+        ]);
+        $ownerId = (int) ($request->user()->business?->owner_user_id ?? 0);
+        abort_if($ownerId === 0, 422, 'Owner usaha tidak ditemukan.');
+
+        $action = DB::transaction(function () use ($request, $debt, $validated, $ownerId): DebtSupervisorAction {
+            $action = $debt->supervisorActions()->create([
+                'user_id' => $request->user()->id,
+                'action' => 'escalation',
+                'note' => trim($validated['note']),
+            ]);
+
+            Notification::query()->create([
+                'user_id' => $ownerId,
+                'notification_key' => 'debt-escalation:'.$action->id,
+                'type' => 'debt_escalation',
+                'message' => sprintf(
+                    '%s meneruskan tagihan %s sebesar Rp %s untuk ditinjau sebelum pembayaran. Catatan: %s',
+                    $request->user()->name,
+                    $debt->counterparty,
+                    number_format((float) $debt->remaining_amount, 0, ',', '.'),
+                    trim($validated['note']),
+                ),
+            ]);
+
+            return $action;
+        });
+
+        $this->audit(
+            $request,
+            'debt.escalated_to_owner',
+            $debt,
+            'Tagihan supplier diteruskan kepada Owner untuk ditinjau',
+            ['action_id' => $action->id, 'note' => $action->note],
+        );
+
+        return response()->json([
+            'message' => 'Tagihan diteruskan kepada Owner untuk ditinjau. Pembayaran tetap dilakukan secara terpisah.',
+            'data' => $action->load('user:id,name'),
+        ], 201);
+    }
+
+    private function audit(Request $request, string $action, Debt $debt, string $description, array $newValues = []): void
     {
         AuditLog::create([
             'user_id' => $request->user()->id,
@@ -215,6 +356,7 @@ class DebtController extends Controller
             'auditable_type' => Debt::class,
             'auditable_id' => $debt->id,
             'description' => $description,
+            'new_values' => $newValues ?: null,
             'ip_address' => $request->ip(),
         ]);
     }

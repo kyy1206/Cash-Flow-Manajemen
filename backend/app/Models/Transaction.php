@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Transaction extends Model
@@ -22,6 +23,10 @@ class Transaction extends Model
         'status',
         'transaction_type',
         'financial_status',
+        'review_status',
+        'review_note',
+        'reviewed_by',
+        'reviewed_at',
         'category_id',
         'wallet_id',
         'destination_wallet_id',
@@ -32,6 +37,7 @@ class Transaction extends Model
     protected $casts = [
         'amount' => 'decimal:2',
         'date' => 'date',
+        'reviewed_at' => 'datetime',
     ];
 
     public function user(): BelongsTo
@@ -62,5 +68,15 @@ class Transaction extends Model
     public function reversal(): HasOne
     {
         return $this->hasOne(self::class, 'reversal_of_id');
+    }
+
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    public function evidences(): HasMany
+    {
+        return $this->hasMany(TransactionEvidence::class);
     }
 }

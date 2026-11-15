@@ -5,12 +5,21 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Models\Wallet;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class TransactionControllerTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake('local');
+    }
 
     public function test_transaction_is_created_for_the_authenticated_user(): void
     {
@@ -26,7 +35,7 @@ class TransactionControllerTest extends TestCase
         $budget = $plan->budgets()->create(['category_id' => $category->id, 'amount' => 100000]);
         Sanctum::actingAs($user);
 
-        $this->postJson('/api/transactions', [
+        $this->post('/api/transactions', [
             'transaction_type' => 'expense',
             'category_id' => $category->id,
             'wallet_id' => $wallet->id,
@@ -36,7 +45,8 @@ class TransactionControllerTest extends TestCase
             'date' => '2026-10-16',
             'merchant' => 'Warteg',
             'payment_method' => 'Cash',
-        ])->assertCreated()
+            'evidence' => UploadedFile::fake()->image('bukti.jpg'),
+        ], ['Accept' => 'application/json'])->assertCreated()
             ->assertJsonPath('data.amount', '25000.00')
             ->assertJsonPath('data.status', 'completed');
 
@@ -50,11 +60,180 @@ class TransactionControllerTest extends TestCase
         ]);
     }
 
-    public function test_owner_cannot_record_a_transaction_directly(): void
+    public function test_owner_cannot_record_direct_income_or_expense_transactions(): void
     {
-        Sanctum::actingAs(User::factory()->create(['role' => 'owner']));
+        $owner = User::factory()->create(['role' => 'owner']);
+        $incomeCategory = $owner->categories()->create(['name' => 'Penjualan', 'type' => 'income']);
+        $expenseCategory = $owner->categories()->create(['name' => 'Operasional', 'type' => 'expense']);
+        $wallet = Wallet::create(['created_by' => $owner->id, 'name' => 'Kas', 'type' => 'cash', 'opening_balance' => 0]);
+        Sanctum::actingAs($owner);
 
-        $this->postJson('/api/transactions', [])->assertForbidden();
+        foreach ([
+            ['transaction_type' => 'income', 'category_id' => $incomeCategory->id],
+            ['transaction_type' => 'expense', 'category_id' => $expenseCategory->id],
+        ] as $transaction) {
+            $this->postJson('/api/transactions', [
+                ...$transaction,
+                'wallet_id' => $wallet->id,
+                'amount' => 10000,
+                'date' => '2026-10-17',
+            ])->assertForbidden();
+        }
+
+        $this->assertDatabaseCount('transactions', 0);
+    }
+
+    public function test_owner_can_record_transfers_between_active_wallets(): void
+    {
+        $owner = User::factory()->create(['role' => 'owner']);
+        $source = Wallet::create(['created_by' => $owner->id, 'name' => 'Bank', 'type' => 'bank', 'opening_balance' => 100000]);
+        $destination = Wallet::create(['created_by' => $owner->id, 'name' => 'Kas', 'type' => 'cash', 'opening_balance' => 0]);
+        Sanctum::actingAs($owner);
+
+        $this->postJson('/api/transactions', [
+            'transaction_type' => 'transfer',
+            'wallet_id' => $source->id,
+            'destination_wallet_id' => $destination->id,
+            'amount' => 5000,
+            'date' => '2026-10-17',
+            'description' => 'Transfer modal',
+        ])->assertCreated()
+            ->assertJsonPath('data.transaction_type', 'transfer')
+            ->assertJsonPath('data.wallet_id', $source->id)
+            ->assertJsonPath('data.destination_wallet_id', $destination->id);
+
+        $this->assertDatabaseHas('transactions', [
+            'user_id' => $owner->id,
+            'transaction_type' => 'transfer',
+            'wallet_id' => $source->id,
+            'destination_wallet_id' => $destination->id,
+            'amount' => 5000,
+            'financial_status' => 'posted',
+        ]);
+    }
+
+    public function test_supervisor_expenses_requiring_approval_wait_for_owner_review(): void
+    {
+        Storage::fake('local');
+        $owner = User::factory()->create(['role' => 'owner']);
+        $supervisor = User::factory()->create(['role' => 'supervisor']);
+        $category = $owner->categories()->create([
+            'name' => 'Belanja wajib approval',
+            'type' => 'expense',
+            'requires_approval' => true,
+        ]);
+        $wallet = Wallet::create([
+            'created_by' => $owner->id,
+            'name' => 'Kas',
+            'type' => 'cash',
+            'opening_balance' => 100000,
+        ]);
+
+        Sanctum::actingAs($supervisor);
+        $pending = $this->post('/api/transactions', [
+            'transaction_type' => 'expense',
+            'category_id' => $category->id,
+            'wallet_id' => $wallet->id,
+            'amount' => 75000,
+            'date' => '2026-11-15',
+            'evidence' => UploadedFile::fake()->image('bukti.jpg'),
+        ], ['Accept' => 'application/json'])->assertCreated()
+            ->assertJsonPath('data.financial_status', 'draft')
+            ->assertJsonPath('data.review_status', 'pending_review');
+        $transactionId = $pending->json('data.id');
+
+        $this->getJson('/api/wallets')->assertJsonPath('data.0.balance', 100000);
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $owner->id,
+            'type' => 'transaction_owner_review',
+        ]);
+        $this->postJson("/api/transactions/{$transactionId}/validate")->assertForbidden();
+
+        Sanctum::actingAs($owner);
+        $this->getJson('/api/transactions')->assertOk()
+            ->assertJsonPath('data.data.0.id', $transactionId);
+        $this->postJson("/api/transactions/{$transactionId}/request-revision", [
+            'note' => 'Lampirkan rincian transaksi.',
+        ])->assertOk()->assertJsonPath('data.review_status', 'needs_revision');
+
+        Sanctum::actingAs($supervisor);
+        $this->post("/api/transactions/{$transactionId}/resubmit", [
+            'transaction_type' => 'expense',
+            'category_id' => $category->id,
+            'wallet_id' => $wallet->id,
+            'amount' => 75000,
+            'date' => '2026-11-15',
+            'description' => 'Rincian sudah dilengkapi',
+            'evidence' => UploadedFile::fake()->image('bukti-perbaikan.jpg'),
+        ], ['Accept' => 'application/json'])->assertOk()
+            ->assertJsonPath('data.review_status', 'pending_review')
+            ->assertJsonPath('data.financial_status', 'draft');
+
+        Sanctum::actingAs($owner);
+        $this->postJson("/api/transactions/{$transactionId}/validate")->assertOk()
+            ->assertJsonPath('data.financial_status', 'posted')
+            ->assertJsonPath('data.review_status', 'validated');
+        $this->getJson('/api/wallets')->assertJsonPath('data.0.balance', 25000);
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $supervisor->id,
+            'type' => 'transaction_owner_revision',
+        ]);
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $supervisor->id,
+            'type' => 'transaction_owner_approved',
+        ]);
+    }
+
+    public function test_supervisor_expenses_at_the_business_threshold_wait_for_owner_review(): void
+    {
+        Storage::fake('local');
+        $owner = User::factory()->create(['role' => 'owner']);
+        $owner->business()->update(['approval_threshold' => 50000]);
+        $supervisor = User::factory()->create(['role' => 'supervisor']);
+        $category = $owner->categories()->create([
+            'name' => 'Operasional',
+            'type' => 'expense',
+            'requires_approval' => false,
+        ]);
+        $wallet = Wallet::create([
+            'created_by' => $owner->id,
+            'name' => 'Kas',
+            'type' => 'cash',
+            'opening_balance' => 100000,
+        ]);
+        Sanctum::actingAs($supervisor);
+
+        $this->post('/api/transactions', [
+            'transaction_type' => 'expense',
+            'category_id' => $category->id,
+            'wallet_id' => $wallet->id,
+            'amount' => 50000,
+            'date' => '2026-11-15',
+            'evidence' => UploadedFile::fake()->image('bukti.jpg'),
+        ], ['Accept' => 'application/json'])->assertCreated()
+            ->assertJsonPath('data.financial_status', 'draft')
+            ->assertJsonPath('data.review_status', 'pending_review');
+
+        $this->getJson('/api/wallets')->assertJsonPath('data.0.balance', 100000);
+    }
+
+    public function test_supervisor_cannot_record_transfers(): void
+    {
+        $owner = User::factory()->create(['role' => 'owner']);
+        $supervisor = User::factory()->create(['role' => 'supervisor']);
+        $source = Wallet::create(['created_by' => $owner->id, 'name' => 'Kas', 'type' => 'cash', 'opening_balance' => 100000]);
+        $destination = Wallet::create(['created_by' => $owner->id, 'name' => 'Bank', 'type' => 'bank', 'opening_balance' => 0]);
+        Sanctum::actingAs($supervisor);
+
+        $this->post('/api/transactions', [
+            'transaction_type' => 'transfer',
+            'wallet_id' => $source->id,
+            'destination_wallet_id' => $destination->id,
+            'amount' => 10000,
+            'date' => '2026-11-15',
+            'evidence' => UploadedFile::fake()->image('bukti-transfer.jpg'),
+        ], ['Accept' => 'application/json'])->assertForbidden();
+
         $this->assertDatabaseCount('transactions', 0);
     }
 
@@ -65,20 +244,137 @@ class TransactionControllerTest extends TestCase
         $wallet = Wallet::create(['created_by' => $user->id, 'name' => 'Kas', 'type' => 'cash', 'opening_balance' => 0]);
         Sanctum::actingAs($user);
 
-        $this->postJson('/api/transactions', [
+        $this->post('/api/transactions', [
             'transaction_type' => 'expense',
             'category_id' => $category->id,
             'wallet_id' => $wallet->id,
             'amount' => 28000,
             'date' => '2026-10-17',
             'source' => 'ocr',
-        ])->assertCreated()
+            'evidence' => UploadedFile::fake()->image('struk.jpg'),
+        ], ['Accept' => 'application/json'])->assertCreated()
             ->assertJsonPath('data.source', 'ocr');
 
         $this->assertDatabaseHas('transactions', [
             'user_id' => $user->id,
             'source' => 'ocr',
+            'financial_status' => 'draft',
+            'review_status' => 'pending_review',
         ]);
+    }
+
+    public function test_transaction_evidence_is_private_and_available_to_the_author_and_supervisor(): void
+    {
+        $owner = User::factory()->create(['role' => 'owner']);
+        $staff = User::factory()->create(['role' => 'staff']);
+        $supervisor = User::factory()->create(['role' => 'supervisor']);
+        $otherStaff = User::factory()->create(['role' => 'staff']);
+        $category = $owner->categories()->create(['name' => 'Penjualan', 'type' => 'income']);
+        $wallet = Wallet::create(['created_by' => $owner->id, 'name' => 'Kas', 'type' => 'cash', 'opening_balance' => 0]);
+
+        Sanctum::actingAs($staff);
+        $transactionId = $this->post('/api/transactions', [
+            'transaction_type' => 'income',
+            'category_id' => $category->id,
+            'wallet_id' => $wallet->id,
+            'amount' => 25000,
+            'date' => '2026-10-17',
+            'evidence' => UploadedFile::fake()->image('bukti.jpg'),
+        ], ['Accept' => 'application/json'])->assertCreated()
+            ->assertJsonPath('data.evidences_count', 1)
+            ->json('data.id');
+
+        $evidencePath = DB::table('transaction_evidences')->where('transaction_id', $transactionId)->value('file_path');
+        Storage::disk('local')->assertExists($evidencePath);
+        $this->get("/api/transactions/{$transactionId}/evidence")->assertOk();
+
+        Sanctum::actingAs($supervisor);
+        $this->get("/api/transactions/{$transactionId}/evidence")->assertOk();
+
+        Sanctum::actingAs($otherStaff);
+        $this->get("/api/transactions/{$transactionId}/evidence")->assertNotFound();
+
+        Sanctum::actingAs($owner);
+        $this->get("/api/transactions/{$transactionId}/evidence")->assertNotFound();
+    }
+
+    public function test_staff_transactions_wait_for_supervisor_validation_before_affecting_balance(): void
+    {
+        $owner = User::factory()->create(['role' => 'owner']);
+        $staff = User::factory()->create(['role' => 'staff']);
+        $supervisor = User::factory()->create(['role' => 'supervisor']);
+        $category = $owner->categories()->create(['name' => 'Penjualan', 'type' => 'income']);
+        $wallet = Wallet::create(['created_by' => $owner->id, 'name' => 'Kas', 'type' => 'cash', 'opening_balance' => 100000]);
+
+        Sanctum::actingAs($staff);
+        $transactionId = $this->post('/api/transactions', [
+            'transaction_type' => 'income',
+            'category_id' => $category->id,
+            'wallet_id' => $wallet->id,
+            'amount' => 25000,
+            'date' => '2026-10-17',
+            'evidence' => UploadedFile::fake()->image('bukti.jpg'),
+        ], ['Accept' => 'application/json'])->assertCreated()
+            ->assertJsonPath('data.financial_status', 'draft')
+            ->assertJsonPath('data.review_status', 'pending_review')
+            ->json('data.id');
+
+        $this->getJson('/api/wallets')->assertJsonPath('data.0.balance', 100000);
+        $this->postJson("/api/transactions/{$transactionId}/validate")->assertForbidden();
+
+        Sanctum::actingAs($supervisor);
+        $this->getJson('/api/transactions')
+            ->assertOk()
+            ->assertJsonPath('summary.pending_review_count', 1)
+            ->assertJsonPath('data.data.0.id', $transactionId);
+        $this->postJson("/api/transactions/{$transactionId}/validate")
+            ->assertOk()
+            ->assertJsonPath('data.review_status', 'validated')
+            ->assertJsonPath('data.financial_status', 'posted');
+
+        $this->getJson('/api/wallets')->assertJsonPath('data.0.balance', 125000);
+    }
+
+    public function test_staff_can_resubmit_a_transaction_after_supervisor_requests_revision(): void
+    {
+        $owner = User::factory()->create(['role' => 'owner']);
+        $staff = User::factory()->create(['role' => 'staff']);
+        $supervisor = User::factory()->create(['role' => 'supervisor']);
+        $category = $owner->categories()->create(['name' => 'Penjualan', 'type' => 'income']);
+        $wallet = Wallet::create(['created_by' => $owner->id, 'name' => 'Kas', 'type' => 'cash', 'opening_balance' => 0]);
+
+        Sanctum::actingAs($staff);
+        $transactionId = $this->post('/api/transactions', [
+            'transaction_type' => 'income',
+            'category_id' => $category->id,
+            'wallet_id' => $wallet->id,
+            'amount' => 25000,
+            'date' => '2026-10-17',
+            'evidence' => UploadedFile::fake()->image('bukti.jpg'),
+        ], ['Accept' => 'application/json'])->assertCreated()->json('data.id');
+
+        Sanctum::actingAs($supervisor);
+        $this->postJson("/api/transactions/{$transactionId}/request-revision", [
+            'note' => 'Perjelas keterangan transaksi.',
+        ])->assertOk()
+            ->assertJsonPath('data.review_status', 'needs_revision')
+            ->assertJsonPath('data.review_note', 'Perjelas keterangan transaksi.');
+
+        Sanctum::actingAs($staff);
+        $this->post("/api/transactions/{$transactionId}/resubmit", [
+            'transaction_type' => 'income',
+            'category_id' => $category->id,
+            'wallet_id' => $wallet->id,
+            'amount' => 25000,
+            'date' => '2026-10-17',
+            'description' => 'Penjualan yang sudah diperjelas',
+            'evidence' => UploadedFile::fake()->image('bukti-perbaikan.jpg'),
+        ], ['Accept' => 'application/json'])->assertOk()
+            ->assertJsonPath('data.review_status', 'pending_review')
+            ->assertJsonPath('data.review_note', null)
+            ->assertJsonPath('data.description', 'Penjualan yang sudah diperjelas');
+
+        $this->getJson('/api/wallets')->assertJsonPath('data.0.balance', 0);
     }
 
     public function test_staff_can_use_the_shared_business_budget_for_direct_expenses(): void
@@ -95,19 +391,21 @@ class TransactionControllerTest extends TestCase
         $budget = $plan->budgets()->create(['category_id' => $category->id, 'amount' => 100000]);
         Sanctum::actingAs($otherUser);
 
-        $this->postJson('/api/transactions', [
+        $this->post('/api/transactions', [
             'transaction_type' => 'expense',
             'category_id' => $category->id,
             'wallet_id' => $wallet->id,
             'budget_id' => $budget->id,
             'amount' => 25000,
             'date' => '2026-10-16',
-        ])->assertCreated();
+            'evidence' => UploadedFile::fake()->image('bukti.jpg'),
+        ], ['Accept' => 'application/json'])->assertCreated();
 
         $this->assertDatabaseHas('transactions', [
             'user_id' => $otherUser->id,
             'budget_id' => $budget->id,
-            'financial_status' => 'posted',
+            'financial_status' => 'draft',
+            'review_status' => 'pending_review',
         ]);
     }
 
@@ -125,14 +423,15 @@ class TransactionControllerTest extends TestCase
         $budget = $plan->budgets()->create(['category_id' => $category->id, 'amount' => 100000]);
         Sanctum::actingAs($supervisor);
 
-        $this->postJson('/api/transactions', [
+        $this->post('/api/transactions', [
             'transaction_type' => 'expense',
             'category_id' => $category->id,
             'wallet_id' => $wallet->id,
             'budget_id' => $budget->id,
             'amount' => 25000,
             'date' => '2026-09-30',
-        ])->assertUnprocessable()
+            'evidence' => UploadedFile::fake()->image('bukti.jpg'),
+        ], ['Accept' => 'application/json'])->assertUnprocessable()
             ->assertJsonValidationErrors('date');
 
         $this->assertDatabaseCount('transactions', 0);
@@ -252,6 +551,14 @@ class TransactionControllerTest extends TestCase
             'status' => 'completed',
         ]);
         $user->transactions()->create([
+            'amount' => 5000,
+            'date' => '2026-10-20',
+            'transaction_type' => 'expense',
+            'financial_status' => 'draft',
+            'review_status' => 'pending_review',
+            'status' => 'pending',
+        ]);
+        $user->transactions()->create([
             'amount' => 50000,
             'date' => '2026-10-19',
             'transaction_type' => 'transfer',
@@ -271,6 +578,10 @@ class TransactionControllerTest extends TestCase
             ->assertJsonPath('summary.expense_total', 125000)
             ->assertJsonPath('summary.transfer_total', 50000)
             ->assertJsonPath('summary.attention_count', 2);
+
+        $this->getJson('/api/transactions?transaction_type=expense&financial_status=posted')
+            ->assertOk()
+            ->assertJsonPath('data.total', 2);
 
         $this->getJson('/api/transactions?attention=1')
             ->assertOk()

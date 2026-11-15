@@ -18,6 +18,7 @@ class Reconciliation extends Model
         'counted_balance',
         'difference',
         'notes',
+        'review_notes',
         'status',
     ];
 

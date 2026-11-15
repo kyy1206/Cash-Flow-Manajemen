@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BudgetController;
+use App\Http\Controllers\Api\BudgetAdjustmentRequestController;
 use App\Http\Controllers\Api\BusinessSettingController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\DashboardController;
@@ -51,6 +52,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/audit-logs', [AuditLogController::class, 'index']);
         Route::apiResource('monthly-plans', MonthlyPlanController::class)->except(['index', 'show']);
         Route::apiResource('budgets', BudgetController::class)->except(['index', 'show']);
+        Route::post('/budget-adjustment-requests/{budgetAdjustmentRequest}/reviewed', [BudgetAdjustmentRequestController::class, 'markReviewed']);
     });
 
     Route::get('/wallets', [WalletController::class, 'index']);
@@ -60,20 +62,32 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/monthly-plans', [MonthlyPlanController::class, 'index']);
         Route::get('/monthly-plans/{monthlyPlan}', [MonthlyPlanController::class, 'show']);
         Route::get('/budgets', [BudgetController::class, 'index']);
+        Route::get('/budget-adjustment-requests', [BudgetAdjustmentRequestController::class, 'index']);
+        Route::post('/budget-adjustment-requests', [BudgetAdjustmentRequestController::class, 'store'])->middleware('role:supervisor');
     });
+    Route::post('/transactions/{transaction}/validate', [TransactionController::class, 'validateReview'])->middleware('role:owner,supervisor');
+    Route::post('/transactions/{transaction}/request-revision', [TransactionController::class, 'requestRevision'])->middleware('role:owner,supervisor');
+    Route::post('/transactions/{transaction}/resubmit', [TransactionController::class, 'resubmit'])->middleware('role:staff,supervisor');
+    Route::get('/transactions/{transaction}/evidence', [TransactionController::class, 'downloadEvidence']);
     Route::apiResource('transactions', TransactionController::class);
     Route::get('/expense-requests', [ExpenseRequestController::class, 'index']);
     Route::post('/expense-requests', [ExpenseRequestController::class, 'store'])->middleware('role:staff');
     Route::get('/expense-requests/{expenseRequest}/evidence', [ExpenseRequestController::class, 'downloadEvidence']);
     Route::post('/expense-requests/{expenseRequest}/approve', [ExpenseRequestController::class, 'approve'])->middleware('role:supervisor');
     Route::post('/expense-requests/{expenseRequest}/reject', [ExpenseRequestController::class, 'reject'])->middleware('role:supervisor');
+    Route::post('/expense-requests/{expenseRequest}/request-revision', [ExpenseRequestController::class, 'requestRevision'])->middleware('role:supervisor');
+    Route::post('/expense-requests/{expenseRequest}/resubmit', [ExpenseRequestController::class, 'resubmit'])->middleware('role:staff');
     Route::post('/expense-requests/{expenseRequest}/pay', [ExpenseRequestController::class, 'pay'])->middleware('role:staff');
     Route::get('/debts', [DebtController::class, 'index']);
     Route::post('/debts', [DebtController::class, 'store']);
     Route::post('/debts/{debt}/settle', [DebtController::class, 'settle']);
+    Route::post('/debts/{debt}/supervisor-actions', [DebtController::class, 'storeSupervisorAction'])->middleware('role:supervisor');
+    Route::post('/debts/{debt}/escalate', [DebtController::class, 'escalateToOwner'])->middleware('role:supervisor');
     Route::get('/reconciliations', [ReconciliationController::class, 'index']);
     Route::post('/reconciliations', [ReconciliationController::class, 'store']);
     Route::post('/reconciliations/{reconciliation}/review', [ReconciliationController::class, 'review'])->middleware('role:supervisor');
+    Route::post('/reconciliations/{reconciliation}/request-recount', [ReconciliationController::class, 'requestRecount'])->middleware('role:supervisor');
+    Route::post('/reconciliations/{reconciliation}/resubmit', [ReconciliationController::class, 'resubmit'])->middleware('role:staff');
     Route::post('/receipt-extractions', [ReceiptExtractionController::class, 'store'])->middleware('role:staff');
     Route::apiResource('subscriptions', SubscriptionController::class);
     Route::get('/dashboard', DashboardController::class);

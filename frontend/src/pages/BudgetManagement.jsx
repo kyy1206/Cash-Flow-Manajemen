@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
 import api from '../services/api';
@@ -109,13 +109,124 @@ const AllocationForm = ({ allocation, categories, saving, error, onCancel, onSub
   );
 };
 
+const AdjustmentRequestForm = ({
+  budgets,
+  categories,
+  periodLabel,
+  initialCategoryId,
+  saving,
+  error,
+  onCancel,
+  onSubmit,
+}) => {
+  const [requestType, setRequestType] = useState('top_up');
+  const [targetCategoryId, setTargetCategoryId] = useState(String(initialCategoryId ?? budgets[0]?.category_id ?? ''));
+  const [destinationCategoryId, setDestinationCategoryId] = useState('');
+  const [requestedAmount, setRequestedAmount] = useState('');
+  const [reason, setReason] = useState('');
+  const availableDestinations = categories.filter(
+    (category) => category.type === 'expense' && String(category.id) !== targetCategoryId,
+  );
+  const selectedBudget = budgets.find((budget) => String(budget.category_id) === targetCategoryId);
+
+  const submit = (event) => {
+    event.preventDefault();
+    onSubmit({
+      request_type: requestType,
+      target_category_id: Number(targetCategoryId),
+      destination_category_id: requestType === 'reallocation' ? Number(destinationCategoryId) : undefined,
+      requested_amount: Number(requestedAmount),
+      reason: reason.trim(),
+    });
+  };
+
+  return (
+    <div
+      className="finance-modal-backdrop budget-adjustment-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !saving) onCancel();
+      }}
+    >
+      <form className="finance-modal budget-adjustment-modal" onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="adjustment-title">
+        <header className="finance-modal-header">
+          <div>
+            <span className="finance-eyebrow">PERMINTAAN SUPERVISOR · {periodLabel}</span>
+            <h2 id="adjustment-title">Ajukan penyesuaian ke Owner</h2>
+          </div>
+          <button type="button" className="finance-close" onClick={onCancel} disabled={saving} aria-label="Tutup">×</button>
+        </header>
+        <p className="budget-adjustment-explainer">
+          Permintaan ini tidak mengubah pagu. Owner meninjau dan melakukan perubahan melalui kontrol anggaran miliknya.
+        </p>
+        {error && <div className="finance-error" role="alert">{error}</div>}
+        <label className="finance-field">
+          Jenis permintaan
+          <select value={requestType} onChange={(event) => setRequestType(event.target.value)}>
+            <option value="top_up">Usulan penambahan pagu</option>
+            <option value="reallocation">Usulan relokasi antarpos</option>
+          </select>
+        </label>
+        <label className="finance-field">
+          {requestType === 'top_up' ? 'Pos yang membutuhkan tambahan' : 'Pos sumber relokasi'}
+          <select value={targetCategoryId} onChange={(event) => {
+            setTargetCategoryId(event.target.value);
+            setDestinationCategoryId('');
+          }} required>
+            {budgets.map((budget) => (
+              <option key={budget.id} value={budget.category_id}>
+                {budget.category?.name ?? 'Kategori'} · sisa {formatCurrency(Number(budget.amount) - Number(budget.spent_amount ?? 0))}
+              </option>
+            ))}
+          </select>
+        </label>
+        {requestType === 'reallocation' && (
+          <label className="finance-field">
+            Pos tujuan relokasi
+            <select value={destinationCategoryId} onChange={(event) => setDestinationCategoryId(event.target.value)} required>
+              <option value="">Pilih kategori tujuan</option>
+              {availableDestinations.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+            </select>
+          </label>
+        )}
+        {selectedBudget && (
+          <div className="budget-adjustment-source">
+            Pagu saat ini <strong>{formatCurrency(selectedBudget.amount)}</strong>
+            <span>·</span>
+            Realisasi <strong>{formatCurrency(selectedBudget.spent_amount ?? 0)}</strong>
+          </div>
+        )}
+        <label className="finance-field">
+          Nominal yang diusulkan
+          <div className="finance-input-prefix">
+            <span>Rp</span>
+            <input type="number" min="1" step="1" value={requestedAmount} onChange={(event) => setRequestedAmount(event.target.value)} required />
+          </div>
+        </label>
+        <label className="finance-field">
+          Alasan dan kebutuhan operasional
+          <textarea value={reason} onChange={(event) => setReason(event.target.value)} minLength={10} maxLength={2000} rows={4} required placeholder="Jelaskan kebutuhan, urgensi, dan rencana penggunaan anggaran." />
+        </label>
+        <div className="finance-modal-actions">
+          <button type="button" className="finance-button secondary" onClick={onCancel} disabled={saving}>Batal</button>
+          <button type="submit" className="finance-button primary" disabled={saving || !budgets.length || (requestType === 'reallocation' && !availableDestinations.length)}>
+            {saving ? 'Mengirim...' : 'Kirim permintaan ke Owner'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+};
+
 const BudgetManagement = () => {
   const { user } = useAuth();
   const isOwner = user?.role === 'owner';
+  const isSupervisor = user?.role === 'supervisor';
   const [period, setPeriod] = useState(getCurrentPeriod);
   const [plan, setPlan] = useState(null);
   const [categories, setCategories] = useState([]);
   const [budgets, setBudgets] = useState([]);
+  const [adjustmentRequests, setAdjustmentRequests] = useState([]);
+  const [recentTransactions, setRecentTransactions] = useState([]);
   const [dashboard, setDashboard] = useState(null);
   const [report, setReport] = useState(null);
   const [trendError, setTrendError] = useState('');
@@ -123,14 +234,20 @@ const BudgetManagement = () => {
   const [targetAmount, setTargetAmount] = useState('');
   const [editingTarget, setEditingTarget] = useState(false);
   const [allocationForm, setAllocationForm] = useState(null);
+  const [adjustmentFormOpen, setAdjustmentFormOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [requestSaving, setRequestSaving] = useState(false);
+  const [reviewingRequestId, setReviewingRequestId] = useState(null);
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
+  const [requestError, setRequestError] = useState('');
   const [notice, setNotice] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const [statusFilter, setStatusFilter] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
+  const [transactionCategoryFilter, setTransactionCategoryFilter] = useState('all');
+  const targetEditorRef = useRef(null);
   const [selectedYear, selectedMonth] = period.split('-').map(Number);
   const periodLabel = new Date(selectedYear, selectedMonth - 1, 1).toLocaleDateString('id-ID', {
     month: 'long',
@@ -157,13 +274,33 @@ const BudgetManagement = () => {
         setTrendError('Tren serapan tidak dapat dimuat saat ini.');
       }
       const currentPlan = plansResponse.data.data[0] ?? null;
-      const allocationResponse = currentPlan
-        ? await api.get('/budgets', { params: { monthly_plan_id: currentPlan.id }, signal })
-        : null;
+      const periodStart = `${period}-01`;
+      const periodEnd = `${period}-${String(new Date(year, month, 0).getDate()).padStart(2, '0')}`;
+      const [allocationResponse, adjustmentResponse, transactionResponse] = await Promise.all([
+        currentPlan
+          ? api.get('/budgets', { params: { monthly_plan_id: currentPlan.id }, signal })
+          : Promise.resolve(null),
+        currentPlan
+          ? api.get('/budget-adjustment-requests', { params: { monthly_plan_id: currentPlan.id }, signal })
+          : Promise.resolve(null),
+        isSupervisor
+          ? api.get('/transactions', {
+            params: {
+              date_from: periodStart,
+              date_to: periodEnd,
+              transaction_type: 'expense',
+              financial_status: 'posted',
+            },
+            signal,
+          })
+          : Promise.resolve(null),
+      ]);
       setPlan(currentPlan);
       setTargetAmount(currentPlan ? String(Number(currentPlan.total_budget)) : '');
       setCategories(categoriesResponse.data.data);
       setBudgets(allocationResponse?.data.data ?? []);
+      setAdjustmentRequests(adjustmentResponse?.data.data ?? []);
+      setRecentTransactions(transactionResponse?.data.data.data ?? []);
       setDashboard(dashboardResponse.data.data);
       setReport(reportResponse?.data.data ?? null);
       setSubscriptionSummary(subscriptionsResponse.data.summary);
@@ -174,7 +311,7 @@ const BudgetManagement = () => {
     } finally {
       if (!signal.aborted) setLoading(false);
     }
-  }, [period]);
+  }, [isSupervisor, period]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -221,6 +358,10 @@ const BudgetManagement = () => {
 
     return matchesStatus && matchesSearch;
   });
+  const filteredRecentTransactions = recentTransactions.filter((transaction) => (
+    transactionCategoryFilter === 'all'
+    || String(transaction.category_id) === transactionCategoryFilter
+  ));
   const availableCategories = categories.filter(
     (category) => category.type === 'expense'
       && !budgets.some((budget) => budget.category_id === category.id),
@@ -321,9 +462,53 @@ const BudgetManagement = () => {
     }
   };
 
+  const submitAdjustmentRequest = async (values) => {
+    setRequestSaving(true);
+    setRequestError('');
+    try {
+      await api.post('/budget-adjustment-requests', {
+        monthly_plan_id: plan.id,
+        ...values,
+      });
+      setAdjustmentFormOpen(false);
+      setNotice('Permintaan tersimpan dan telah diteruskan ke Owner. Pagu belum berubah.');
+      setRefreshKey((current) => current + 1);
+    } catch (requestError) {
+      const errors = requestError.response?.data?.errors;
+      setRequestError(errors ? Object.values(errors).flat()[0] : requestError.response?.data?.message ?? 'Permintaan gagal dikirim. Coba lagi.');
+    } finally {
+      setRequestSaving(false);
+    }
+  };
+
+  const markAdjustmentReviewed = async (adjustmentRequest) => {
+    setReviewingRequestId(adjustmentRequest.id);
+    setError('');
+    setNotice('');
+    try {
+      await api.post(`/budget-adjustment-requests/${adjustmentRequest.id}/reviewed`);
+      setNotice('Permintaan ditandai telah ditinjau. Perubahan pagu tetap dilakukan terpisah.');
+      setRefreshKey((current) => current + 1);
+    } catch (requestError) {
+      setError(requestError.response?.data?.message ?? 'Status permintaan gagal diperbarui.');
+    } finally {
+      setReviewingRequestId(null);
+    }
+  };
+
   const openAllocationForm = () => {
+    setError('');
+    setNotice('');
     if (!plan) {
       setEditingTarget(true);
+      setNotice('Simpan target bulanan terlebih dahulu, lalu buat alokasi kategori.');
+      window.requestAnimationFrame(() => {
+        targetEditorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+      return;
+    }
+    if (availableCategories.length === 0) {
+      setNotice('Tidak ada kategori pengeluaran yang tersedia untuk dialokasikan. Tambahkan kategori pengeluaran atau periksa alokasi yang sudah dibuat.');
       return;
     }
     setFormError('');
@@ -341,17 +526,19 @@ const BudgetManagement = () => {
     : '';
 
   return (
-    <div className="owner-module-content budget-page-shell">
+    <div className={`owner-module-content budget-page-shell ${isSupervisor ? 'supervisor-budget-shell' : ''}`}>
       <div className="owner-module-main budget-dashboard">
         <header className="budget-page-header">
           <div className="budget-page-heading">
             <div className="budget-breadcrumb">
-              <span>ANGGARAN &amp; KONTROL</span><i>/</i><strong>MODE {user?.role?.toUpperCase() ?? 'PENGGUNA'}</strong>
+              <span>{isSupervisor ? 'PENGAWASAN OPERASIONAL' : 'ANGGARAN & KONTROL'}</span><i>/</i><strong>MODE {user?.role?.toUpperCase() ?? 'PENGGUNA'}</strong>
             </div>
-            <h1>Anggaran Operasional &amp; Pengendalian Biaya</h1>
+            <h1>{isSupervisor ? 'Pengawasan Anggaran Operasional' : 'Anggaran Operasional & Pengendalian Biaya'}</h1>
             <p>{isOwner
               ? 'Atur pagu bulanan, alokasi kategori, dan pantau realisasi pengeluaran usaha.'
-              : 'Pantau pagu dan realisasi anggaran usaha sesuai akses Anda.'}</p>
+              : isSupervisor
+                ? 'Pantau serapan anggaran dan ajukan rekomendasi tanpa mengubah pagu atau alokasi.'
+                : 'Pantau pagu dan realisasi anggaran usaha sesuai akses Anda.'}</p>
           </div>
           <div className="budget-header-actions">
             <label className="budget-period-picker">
@@ -374,11 +561,24 @@ const BudgetManagement = () => {
             >
               Ekspor CSV
             </button>
+            {isSupervisor && (
+              <button
+                type="button"
+                className="budget-button primary"
+                onClick={() => {
+                  setRequestError('');
+                  setAdjustmentFormOpen(true);
+                }}
+                disabled={!plan || budgets.length === 0}
+                title={!plan || budgets.length === 0 ? 'Belum ada pagu dan alokasi pada periode ini' : undefined}
+              >
+                ↗ Minta penyesuaian
+              </button>
+            )}
             {isOwner && (
               <button
                 type="button"
                 className="budget-button primary"
-                disabled={Boolean(plan && availableCategories.length === 0)}
                 onClick={openAllocationForm}
               >
                 + Alokasi anggaran
@@ -433,9 +633,66 @@ const BudgetManagement = () => {
                 </p>
               </div>
               {attentionRows.length > 0 && <a href="#budget-allocations">Tinjau pos anggaran</a>}
+              {isSupervisor && plan && budgets.length > 0 && (
+                <button
+                  type="button"
+                  className="budget-alert-action"
+                  onClick={() => {
+                    setRequestError('');
+                    setAdjustmentFormOpen(true);
+                  }}
+                >
+                  Minta penyesuaian ke Owner <span aria-hidden="true">→</span>
+                </button>
+              )}
             </section>
 
-            <section className={`finance-plan-card budget-target-editor ${isOwner && (editingTarget || !plan) ? 'is-visible' : ''}`}>
+            {adjustmentRequests.length > 0 && (
+              <section className="budget-adjustment-requests" aria-label="Permintaan penyesuaian anggaran">
+                <header className="budget-panel-heading">
+                  <div>
+                    <span className="budget-overline">{isOwner ? 'MASUK DARI SUPERVISOR' : 'RIWAYAT PERMINTAAN'}</span>
+                    <h2>{isOwner ? 'Permintaan penyesuaian anggaran' : 'Status permintaan ke Owner'}</h2>
+                    <p>{isOwner
+                      ? 'Tinjau kebutuhan yang diajukan. Penyesuaian pagu tetap dilakukan melalui kontrol Owner.'
+                      : 'Permintaan hanya menjadi rekomendasi; tidak ada pagu yang berubah sebelum Owner bertindak.'}</p>
+                  </div>
+                  <span className="budget-policy-count">{adjustmentRequests.filter((item) => item.status === 'pending').length} menunggu</span>
+                </header>
+                <div className="budget-adjustment-list">
+                  {adjustmentRequests.map((item) => (
+                    <article className="budget-adjustment-item" key={item.id}>
+                      <div className="budget-adjustment-item-main">
+                        <div className="budget-adjustment-item-title">
+                          <strong>{item.request_type === 'top_up' ? 'Usulan penambahan pagu' : 'Usulan relokasi antarpos'}</strong>
+                          <span className={`budget-request-status ${item.status}`}>{item.status === 'pending' ? 'Menunggu ditinjau' : 'Sudah ditinjau'}</span>
+                        </div>
+                        <p>
+                          {item.target_category?.name ?? 'Kategori'}{item.destination_category ? ` → ${item.destination_category.name}` : ''}
+                          {' · '}{formatCurrency(item.requested_amount)} · {item.monthly_plan?.month}/{item.monthly_plan?.year}
+                        </p>
+                        <small>{isOwner ? `Diajukan oleh ${item.requester?.name ?? 'Supervisor'}` : 'Alasan permintaan'}: {item.reason}</small>
+                      </div>
+                      {isOwner && item.status === 'pending' && (
+                        <button
+                          type="button"
+                          className="budget-review-request-button"
+                          disabled={reviewingRequestId === item.id}
+                          onClick={() => markAdjustmentReviewed(item)}
+                        >
+                          {reviewingRequestId === item.id ? 'Menyimpan...' : 'Tandai ditinjau'}
+                        </button>
+                      )}
+                      {isOwner && item.status === 'reviewed' && item.reviewer?.name && (
+                        <small className="budget-request-reviewer">Ditinjau oleh {item.reviewer.name}</small>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <section ref={targetEditorRef} className={`finance-plan-card budget-target-editor ${isOwner && (editingTarget || !plan) ? 'is-visible' : ''}`}>
               <div className="finance-plan-copy">
                 <span className="finance-eyebrow">TARGET BULANAN</span>
                 <h2>Rencana pengeluaran {periodLabel}</h2>
@@ -458,6 +715,72 @@ const BudgetManagement = () => {
                 </div>
               ) : null}
             </section>
+
+            {isSupervisor && (
+              <section className="budget-supervisor-categories" aria-label="Rincian pos anggaran operasional">
+                <header className="budget-category-heading">
+                  <div>
+                    <span className="budget-overline">PEMAKAIAN PER KATEGORI</span>
+                    <h2>Rincian pos anggaran operasional</h2>
+                    <p>Pagu, realisasi terposting, dan sisa pada periode {periodLabel}.</p>
+                  </div>
+                  <div className="budget-category-legend" aria-label="Ambang pemantauan">
+                    <span><i className="safe" /> Aman &lt;50%</span>
+                    <span><i className="warning" /> Waspada 50–79%</span>
+                    <span><i className="critical" /> Kritis ≥80%</span>
+                  </div>
+                </header>
+                {budgetRows.length ? (
+                  <div className="budget-supervisor-category-grid">
+                    {budgetRows.map((budget) => (
+                      <article className={`budget-supervisor-category-card ${budget.status.tone}`} key={budget.id}>
+                        <div className="budget-category-card-heading">
+                          <span className="budget-category-icon" style={{ '--category-color': budget.category?.color ?? '#4f46e5' }}>
+                            {iconGlyphs[budget.category?.icon] ?? '◇'}
+                          </span>
+                          <span>
+                            <strong>{budget.category?.name ?? 'Kategori'}</strong>
+                            <small>{budget.category?.description || 'Alokasi pengeluaran periode ini'}</small>
+                          </span>
+                          <span className={`budget-request-status ${budget.status.tone === 'safe' ? 'reviewed' : ''}`}>
+                            {budget.status.label}
+                          </span>
+                        </div>
+                        <div className="budget-category-card-value">
+                          <span>Realisasi terpakai</span>
+                          <strong>{formatCurrency(budget.spent)}</strong>
+                        </div>
+                        <div className="budget-category-card-progress" aria-label={`${budget.percentage.toLocaleString('id-ID', { maximumFractionDigits: 1 })}% terserap`}>
+                          <i className={budget.status.tone} style={{ width: `${Math.min(budget.percentage, 100)}%` }} />
+                        </div>
+                        <div className="budget-category-card-meta">
+                          <span>Pagu {formatCurrency(budget.amount)}</span>
+                          <strong>{budget.percentage.toLocaleString('id-ID', { maximumFractionDigits: 1 })}%</strong>
+                        </div>
+                        <div className="budget-category-card-bottom">
+                          <span>{budget.remaining < 0 ? 'Melebihi pagu' : 'Sisa pagu'}</span>
+                          <strong className={budget.remaining < 0 ? 'budget-negative' : ''}>{formatCurrency(budget.remaining)}</strong>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTransactionCategoryFilter(String(budget.category_id));
+                            document.getElementById('budget-transactions')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                          }}
+                        >
+                          Lihat log pengeluaran <span aria-hidden="true">→</span>
+                        </button>
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="budget-empty-state compact">
+                    <strong>Belum ada alokasi kategori</strong>
+                    <p>Supervisor dapat memantau setelah Owner menetapkan alokasi untuk periode ini.</p>
+                  </div>
+                )}
+              </section>
+            )}
 
             <section className="budget-table-panel" id="budget-allocations">
               <header className="budget-table-header">
@@ -603,6 +926,83 @@ const BudgetManagement = () => {
               <p className="budget-table-note">Realisasi dihitung dari transaksi pengeluaran berstatus terposting pada periode ini. Nilai sisa dapat negatif jika realisasi melebihi pagu.</p>
             </section>
 
+            {isSupervisor && (
+              <section className="budget-transactions-panel" id="budget-transactions">
+                <header className="budget-table-header">
+                  <div>
+                    <span className="budget-overline">PEMANTAUAN PENGELUARAN RIIL</span>
+                    <h2>Log pengeluaran operasional terbaru</h2>
+                    <p>Hanya transaksi pengeluaran terposting yang dihitung sebagai realisasi pagu.</p>
+                  </div>
+                  <div className="budget-transaction-controls">
+                    <label className="budget-transaction-filter">
+                      <span className="sr-only">Filter kategori log pengeluaran</span>
+                      <select value={transactionCategoryFilter} onChange={(event) => setTransactionCategoryFilter(event.target.value)}>
+                        <option value="all">Semua kategori</option>
+                        {categories.filter((category) => category.type === 'expense').map((category) => (
+                          <option key={category.id} value={category.id}>{category.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                    {transactionCategoryFilter !== 'all' && (
+                      <button type="button" className="budget-reset-filter" onClick={() => setTransactionCategoryFilter('all')}>
+                        Tampilkan semua
+                      </button>
+                    )}
+                  </div>
+                </header>
+                {filteredRecentTransactions.length ? (
+                  <div className="budget-table-scroll">
+                    <table className="budget-table budget-transactions-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">ID &amp; tanggal</th>
+                          <th scope="col">Keterangan belanja</th>
+                          <th scope="col">Kategori</th>
+                          <th scope="col">Dicatat oleh</th>
+                          <th scope="col">Realisasi</th>
+                          <th scope="col">Status review</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredRecentTransactions.slice(0, 5).map((transaction) => (
+                          <tr key={transaction.id}>
+                            <td>
+                              <div className="budget-transaction-id">
+                                <strong>#TRX-{String(transaction.id).padStart(8, '0')}</strong>
+                                <small>{new Date(`${transaction.date}T00:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}</small>
+                              </div>
+                            </td>
+                            <td>
+                              <strong>{transaction.description || transaction.merchant || 'Pengeluaran operasional'}</strong>
+                              {transaction.merchant && transaction.description && <small>{transaction.merchant}</small>}
+                            </td>
+                            <td>{transaction.category?.name ?? 'Tanpa kategori'}</td>
+                            <td>{transaction.user?.name ?? 'Pengguna usaha'}</td>
+                            <td className="budget-transaction-amount">{formatCurrency(transaction.amount)}</td>
+                            <td>
+                              <span className={`budget-request-status ${transaction.review_status === 'validated' ? 'reviewed' : 'pending'}`}>
+                                {transaction.review_status === 'validated' ? 'Tervalidasi' : transaction.review_status === 'supervisor_recorded' ? 'Dicatat Supervisor' : 'Terposting'}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="budget-empty-state compact">
+                    <strong>{recentTransactions.length ? 'Tidak ada transaksi untuk kategori ini' : 'Belum ada pengeluaran terposting'}</strong>
+                    <p>Data transaksi yang belum terposting tidak dihitung dalam realisasi anggaran.</p>
+                  </div>
+                )}
+                <footer className="budget-transactions-footer">
+                  <span>{filteredRecentTransactions.length ? `Menampilkan ${Math.min(filteredRecentTransactions.length, 5)} pengeluaran terposting terbaru.` : 'Log mengikuti periode yang dipilih.'}</span>
+                  <Link to="/transactions">Buka monitoring transaksi <span aria-hidden="true">→</span></Link>
+                </footer>
+              </section>
+            )}
+
             <section className="budget-analytics-grid">
               <article className="budget-analytics-panel">
                 <header className="budget-panel-heading">
@@ -690,6 +1090,17 @@ const BudgetManagement = () => {
               </aside>
             </section>
 
+            {isSupervisor && (
+              <section className="budget-supervisor-guardrail">
+                <span className="budget-guardrail-icon" aria-hidden="true">⌑</span>
+                <div>
+                  <strong>Batas wewenang Supervisor</strong>
+                  <p>Halaman ini hanya untuk memantau dan memberi rekomendasi. Perubahan target bulanan, top-up pagu, dan relokasi alokasi hanya dapat dilakukan Owner. Pengajuan belanja tetap mengikuti alur approval terpisah.</p>
+                </div>
+                <span className="budget-readonly-badge">MONITORING READ-ONLY</span>
+              </section>
+            )}
+
           </>
         )}
       </div>
@@ -707,6 +1118,23 @@ const BudgetManagement = () => {
             }
           }}
           onSubmit={saveAllocation}
+        />
+      )}
+      {adjustmentFormOpen && isSupervisor && plan && (
+        <AdjustmentRequestForm
+          budgets={budgetRows}
+          categories={categories}
+          periodLabel={periodLabel}
+          initialCategoryId={attentionRows[0]?.category_id}
+          saving={requestSaving}
+          error={requestError}
+          onCancel={() => {
+            if (!requestSaving) {
+              setAdjustmentFormOpen(false);
+              setRequestError('');
+            }
+          }}
+          onSubmit={submitAdjustmentRequest}
         />
       )}
     </div>

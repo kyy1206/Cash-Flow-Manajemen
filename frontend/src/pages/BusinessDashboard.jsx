@@ -87,7 +87,7 @@ function OwnerExecutiveDashboard({
           <button type="button" className="supervisor-button secondary" onClick={onDownload} disabled={!dashboard}>
             Unduh ringkasan CSV
           </button>
-          <Link to="/transactions" className="supervisor-button primary">＋ Catat transaksi</Link>
+          <Link to="/transactions" className="supervisor-button primary">Pantau transaksi</Link>
         </div>
       </header>
 
@@ -458,78 +458,279 @@ function BusinessDashboard() {
     const pendingPreview = dashboard?.pending_requests_preview ?? [];
     const latestReconciliation = reconciliations[0];
     const budgetPercentage = Number(summary?.percentage ?? 0);
+    const greetingName = user?.name?.trim().split(/\s+/)[0] || 'Supervisor';
+    const businessName = user?.business?.business_name ?? 'Usaha Anda';
+    const periodLabel = new Date(`${period}-01T12:00:00`).toLocaleDateString('id-ID', {
+      month: 'long',
+      year: 'numeric',
+    });
 
     return (
       <SupervisorFrame active="dashboard" unreadCount={unreadCount}>
-        <div className="supervisor-dashboard-content">
-          <div className="supervisor-page-heading">
-            <div><span className="supervisor-eyebrow">RUANG KENDALI OPERASIONAL</span><h1>Dashboard Pengawasan & Otorisasi Operasional</h1><p>Pantau integritas kas, pengajuan, dan aktivitas keuangan usaha.</p></div>
-            <div className="supervisor-page-actions">
-              <input type="month" value={period} onChange={(event) => setPeriod(event.target.value)} aria-label="Pilih periode" />
-              <button type="button" className="supervisor-button secondary" onClick={() => dashboard && downloadSummary(dashboard, period)} disabled={!dashboard}>↓ Unduh Ringkasan</button>
-              <button type="button" className="supervisor-button primary" onClick={() => document.getElementById('approval-queue')?.scrollIntoView({ behavior: 'smooth' })}>✓ Verifikasi Pengajuan Cepat</button>
+        <div className="supervisor-dashboard-content supervisor-dashboard">
+          <header className="supervisor-dashboard-hero">
+            <div className="supervisor-dashboard-welcome">
+              <span className="supervisor-dashboard-emblem" aria-hidden="true">✓</span>
+              <div>
+                <span className="supervisor-dashboard-kicker">RUANG PENGAWASAN</span>
+                <h1>Halo, {greetingName}</h1>
+                <p>Pantau pencatatan dan tindak lanjuti validasi untuk <strong>{businessName}</strong>.</p>
+                <div className="supervisor-dashboard-context">
+                  <span><i aria-hidden="true" /> Periode {periodLabel}</span>
+                  <span>Supervisor · Pemeriksaan &amp; persetujuan</span>
+                </div>
+              </div>
             </div>
+            <div className="supervisor-dashboard-controls">
+              <label className="supervisor-period-control">
+                <span>Periode</span>
+                <input type="month" value={period} onChange={(event) => setPeriod(event.target.value)} aria-label="Pilih periode dashboard" />
+              </label>
+              <button type="button" className="supervisor-button secondary" onClick={() => dashboard && downloadSummary(dashboard, period)} disabled={!dashboard}>
+                <span aria-hidden="true">↓</span> Unduh ringkasan
+              </button>
+              <Link to="/transactions" className="supervisor-button secondary">
+                Buka pencatatan <span aria-hidden="true">→</span>
+              </Link>
+              <Link to="/requests" className="supervisor-button primary">
+                Tinjau pengajuan <span className="supervisor-dashboard-count">{summary?.pending_requests ?? 0}</span>
+              </Link>
+            </div>
+          </header>
+
+          {error && <div className="supervisor-alert error" role="alert">{error}</div>}
+          {actionError && <div className="supervisor-alert error" role="alert">{actionError}</div>}
+          {loading && <div className="supervisor-alert" role="status">Memuat ringkasan pengawasan...</div>}
+
+          <section className="supervisor-dashboard-metrics" aria-label="Ringkasan pengawasan">
+            <article className="supervisor-dashboard-metric is-approval">
+              <div className="supervisor-dashboard-metric-top">
+                <span className="supervisor-dashboard-icon" aria-hidden="true">⌁</span>
+                <span className="supervisor-dashboard-status">Perlu ditinjau</span>
+              </div>
+              <p>Pengajuan menunggu</p>
+              <strong>{summary?.pending_requests ?? 0}</strong>
+              <small>Total nilai {currency(summary?.pending_requests_amount ?? 0)}</small>
+              <Link to="/requests">Buka antrean <span aria-hidden="true">↗</span></Link>
+            </article>
+
+            <article className="supervisor-dashboard-metric is-balance">
+              <div className="supervisor-dashboard-metric-top">
+                <span className="supervisor-dashboard-icon" aria-hidden="true">▤</span>
+                <span className="supervisor-dashboard-status">Saldo tercatat</span>
+              </div>
+              <p>Kas &amp; rekening</p>
+              <strong className="supervisor-dashboard-currency">{currency(summary?.total_balance ?? 0)}</strong>
+              <small>{summary?.wallet_count ?? 0} sumber dana aktif</small>
+              <Link to="/wallets">Lihat sumber dana <span aria-hidden="true">↗</span></Link>
+            </article>
+
+            <article className={`supervisor-dashboard-metric is-reconciliation${latestReconciliation?.status === 'pending' ? ' has-pending' : ''}`}>
+              <div className="supervisor-dashboard-metric-top">
+                <span className="supervisor-dashboard-icon" aria-hidden="true">◎</span>
+                <span className="supervisor-dashboard-status">
+                  {latestReconciliation?.status === 'pending' ? 'Menunggu review' : 'Pemeriksaan kas'}
+                </span>
+              </div>
+              <p>Selisih terbaru</p>
+              <strong className="supervisor-dashboard-currency">
+                {latestReconciliation ? currency(latestReconciliation.difference) : '—'}
+              </strong>
+              <small>{latestReconciliation ? latestReconciliation.wallet?.name ?? 'Sumber dana' : 'Belum ada hasil hitung'}</small>
+              <Link to="/reconciliations">Buka rekonsiliasi <span aria-hidden="true">↗</span></Link>
+            </article>
+
+            <article className="supervisor-dashboard-metric is-budget">
+              <div className="supervisor-dashboard-metric-top">
+                <span className="supervisor-dashboard-icon" aria-hidden="true">◔</span>
+                <span className="supervisor-dashboard-status">{summary?.status ?? 'Belum diatur'}</span>
+              </div>
+              <p>Serapan anggaran</p>
+              <strong>{summary?.budget_total ? `${budgetPercentage.toFixed(1)}%` : '—'}</strong>
+              <small>{summary?.budget_total ? `${currency(summary.spent_total)} dari ${currency(summary.budget_total)}` : 'Belum ada rencana anggaran'}</small>
+              <div className="supervisor-dashboard-progress" aria-hidden="true">
+                <i style={{ width: `${Math.min(100, Math.max(0, budgetPercentage))}%` }} />
+              </div>
+              <Link to="/budgets">Pantau anggaran <span aria-hidden="true">↗</span></Link>
+            </article>
+          </section>
+
+          <div className="supervisor-dashboard-grid">
+            <div className="supervisor-dashboard-main-column">
+              <section className="supervisor-dashboard-panel supervisor-dashboard-approval" id="approval-queue">
+                <header className="supervisor-dashboard-panel-heading">
+                  <div>
+                    <span className="supervisor-dashboard-kicker">TINDAKAN PRIORITAS</span>
+                    <h2>Pengajuan menunggu keputusan</h2>
+                    <p>Periksa kebutuhan dan bukti sebelum menyetujui atau menolak.</p>
+                  </div>
+                  <Link to="/requests" className="supervisor-dashboard-panel-link">Semua pengajuan <span aria-hidden="true">→</span></Link>
+                </header>
+                {pendingPreview.length ? (
+                  <div className="supervisor-dashboard-request-list">
+                    {pendingPreview.map((requestItem) => (
+                      <article className="supervisor-dashboard-request" key={requestItem.id}>
+                        <span className="supervisor-dashboard-request-icon" aria-hidden="true">↗</span>
+                        <div className="supervisor-dashboard-request-info">
+                          <div className="supervisor-dashboard-request-title">
+                            <strong>{requestItem.purpose}</strong>
+                            <span className="supervisor-dashboard-pending-tag">Menunggu</span>
+                          </div>
+                          <p>{requestItem.requester} · {requestItem.category ?? 'Tanpa kategori'} · {requestItem.wallet ?? 'Kas belum ditentukan'}</p>
+                          <small>
+                            {requestItem.created_at ? new Date(requestItem.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : 'Waktu tidak tersedia'}
+                            {requestItem.description ? ` · ${requestItem.description}` : ''}
+                          </small>
+                        </div>
+                        <div className="supervisor-dashboard-request-value">
+                          <small>Nominal</small>
+                          <strong>{currency(requestItem.amount)}</strong>
+                          {requestItem.has_attachment && <button type="button" onClick={() => downloadEvidence(requestItem)}>Unduh bukti</button>}
+                        </div>
+                        <div className="supervisor-dashboard-request-actions">
+                          <button type="button" className="supervisor-button primary" onClick={() => decideRequest(requestItem.id, 'approve')} disabled={busyRequestId === requestItem.id}>
+                            {busyRequestId === requestItem.id ? 'Menyimpan...' : 'Setujui'}
+                          </button>
+                          <button type="button" className="supervisor-button reject" onClick={() => decideRequest(requestItem.id, 'reject')} disabled={busyRequestId === requestItem.id}>Tolak</button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="supervisor-dashboard-empty">
+                    <span aria-hidden="true">✓</span>
+                    <strong>Tidak ada pengajuan menunggu</strong>
+                    <p>Pengajuan Staff yang perlu ditinjau akan muncul di sini.</p>
+                  </div>
+                )}
+                {pendingPreview.length > 0 && summary?.pending_requests > pendingPreview.length && (
+                  <Link className="supervisor-dashboard-more" to="/requests">
+                    Lihat {summary.pending_requests - pendingPreview.length} pengajuan lainnya
+                  </Link>
+                )}
+              </section>
+
+              <section className="supervisor-dashboard-panel supervisor-dashboard-activity">
+                <header className="supervisor-dashboard-panel-heading">
+                  <div>
+                    <span className="supervisor-dashboard-kicker">BUKU KAS TERKINI</span>
+                    <h2>Aktivitas transaksi</h2>
+                    <p>Transaksi terposting pada periode {periodLabel}.</p>
+                  </div>
+                  <Link to="/transactions" className="supervisor-dashboard-panel-link">Buka transaksi <span aria-hidden="true">→</span></Link>
+                </header>
+                <div className="supervisor-dashboard-transaction-list">
+                  {(dashboard?.recent_transactions ?? []).slice(0, 5).map((transaction) => (
+                    <article className="supervisor-dashboard-transaction" key={transaction.id}>
+                      <span className={`supervisor-dashboard-transaction-icon ${transaction.transaction_type}`} aria-hidden="true">
+                        {transaction.transaction_type === 'income' ? '↗' : transaction.transaction_type === 'expense' ? '↙' : '⇄'}
+                      </span>
+                      <div className="supervisor-dashboard-transaction-info">
+                        <strong>{transaction.description || transaction.merchant || transaction.category || 'Transaksi'}</strong>
+                        <small>{transaction.date} · {transaction.wallet ?? 'Sumber dana'} · {transaction.category ?? 'Tanpa kategori'}</small>
+                      </div>
+                      <strong className={transaction.transaction_type === 'expense' ? 'is-negative' : 'is-positive'}>
+                        {transaction.transaction_type === 'expense' ? '−' : '+'}{currency(transaction.amount)}
+                      </strong>
+                    </article>
+                  ))}
+                  {!dashboard?.recent_transactions?.length && <p className="supervisor-dashboard-muted">Belum ada transaksi pada periode ini.</p>}
+                </div>
+              </section>
+            </div>
+
+            <aside className="supervisor-dashboard-side-column">
+              <section className="supervisor-dashboard-panel">
+                <header className="supervisor-dashboard-panel-heading">
+                  <div>
+                    <span className="supervisor-dashboard-kicker">VALIDASI KAS</span>
+                    <h2>Rekonsiliasi terbaru</h2>
+                  </div>
+                  <Link to="/reconciliations" className="supervisor-dashboard-icon-link" aria-label="Buka semua rekonsiliasi">→</Link>
+                </header>
+                {latestReconciliation ? (
+                  <div className="supervisor-dashboard-reconciliation">
+                    <span className={`supervisor-dashboard-state ${latestReconciliation.status}`}>
+                      {latestReconciliation.status === 'pending' ? 'Perlu review' : 'Sudah direview'}
+                    </span>
+                    <strong>{latestReconciliation.wallet?.name ?? 'Sumber dana'}</strong>
+                    <p>{latestReconciliation.reconciled_at} · diajukan oleh {latestReconciliation.creator?.name ?? 'Pengguna'}</p>
+                    <div className="supervisor-dashboard-balance-check">
+                      <span>Saldo sistem <b>{currency(latestReconciliation.system_balance)}</b></span>
+                      <span>Hasil hitung <b>{currency(latestReconciliation.counted_balance)}</b></span>
+                      <span>Selisih <b>{currency(latestReconciliation.difference)}</b></span>
+                    </div>
+                    {latestReconciliation.status === 'pending' && (
+                      <Link className="supervisor-button primary" to="/reconciliations">Tinjau hasil</Link>
+                    )}
+                  </div>
+                ) : (
+                  <div className="supervisor-dashboard-empty is-compact">
+                    <strong>Belum ada rekonsiliasi</strong>
+                    <p>Hasil hitung yang dikirim untuk ditinjau akan tampil di sini.</p>
+                  </div>
+                )}
+              </section>
+
+              <section className="supervisor-dashboard-panel">
+                <header className="supervisor-dashboard-panel-heading">
+                  <div>
+                    <span className="supervisor-dashboard-kicker">PEMANTAUAN</span>
+                    <h2>Anggaran kategori</h2>
+                  </div>
+                  <Link to="/budgets" className="supervisor-dashboard-icon-link" aria-label="Buka anggaran">→</Link>
+                </header>
+                <div className="supervisor-dashboard-budget-list">
+                  {(dashboard?.budget_categories ?? []).slice(0, 4).map((item) => (
+                    <div className="supervisor-dashboard-budget" key={item.category}>
+                      <div><strong>{item.category}</strong><span>{Number(item.percentage ?? 0).toFixed(1)}%</span></div>
+                      <div className="supervisor-dashboard-progress" aria-hidden="true">
+                        <i className={item.status} style={{ width: `${Math.min(100, Math.max(0, Number(item.percentage)))}%` }} />
+                      </div>
+                      <small>{currency(item.spent)} dari {currency(item.amount)}</small>
+                    </div>
+                  ))}
+                  {!dashboard?.budget_categories?.length && <p className="supervisor-dashboard-muted">Belum ada alokasi anggaran.</p>}
+                </div>
+                <Link className="supervisor-dashboard-text-link" to="/budgets">Lihat rincian anggaran <span aria-hidden="true">→</span></Link>
+              </section>
+
+              <section className="supervisor-dashboard-panel">
+                <header className="supervisor-dashboard-panel-heading">
+                  <div>
+                    <span className="supervisor-dashboard-kicker">PEMBARUAN</span>
+                    <h2>Notifikasi terbaru</h2>
+                  </div>
+                  <Link to="/notifications" className="supervisor-dashboard-icon-link" aria-label="Buka semua notifikasi">
+                    {unreadCount > 0 ? unreadCount : '→'}
+                  </Link>
+                </header>
+                <div className="supervisor-dashboard-notifications">
+                  {notifications.slice(0, 3).map((notification) => (
+                    <article className={`supervisor-dashboard-notification${notification.read_at ? '' : ' is-unread'}`} key={notification.id}>
+                      <span aria-hidden="true">{notification.read_at ? '•' : '!'}</span>
+                      <div>
+                        <strong>{notification.type?.replaceAll('_', ' ') ?? 'Pembaruan'}</strong>
+                        <p>{notification.message}</p>
+                        <small>{notification.created_at ? new Date(notification.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : 'Baru saja'}</small>
+                      </div>
+                    </article>
+                  ))}
+                  {!notifications.length && <p className="supervisor-dashboard-muted">Tidak ada notifikasi terbaru.</p>}
+                </div>
+                <Link className="supervisor-dashboard-text-link" to="/notifications">Buka pusat notifikasi <span aria-hidden="true">→</span></Link>
+              </section>
+            </aside>
           </div>
 
-            {error && <div className="supervisor-alert error" role="alert">{error}</div>}
-            {actionError && <div className="supervisor-alert error" role="alert">{actionError}</div>}
-            {loading && <div className="supervisor-alert" role="status">Memuat ringkasan pengawasan...</div>}
-
-            <section className="supervisor-metric-grid" aria-label="Indikator operasional">
-              <article className="supervisor-metric approval"><div className="supervisor-metric-top"><span>MENUNGGU APPROVAL</span><b>Perlu ditinjau</b></div><strong>{summary?.pending_requests ?? '0'} <small>Berkas</small></strong><p>Total nilai {currency(summary?.pending_requests_amount ?? 0)}</p><Link to="/requests">Buka antrean <span>→</span></Link></article>
-              <article className="supervisor-metric realization"><div className="supervisor-metric-top"><span>PENGELUARAN HARI INI</span><b>Transaksi tercatat</b></div><strong>{currency(summary?.expense_today ?? 0)}</strong><p>Pengeluaran yang sudah diposting</p><Link to="/transactions">Pantau transaksi <span>→</span></Link></article>
-              <article className="supervisor-metric reconciliation"><div className="supervisor-metric-top"><span>REKONSILIASI TERAKHIR</span><b>{latestReconciliation?.status === 'pending' ? 'Menunggu review' : 'Status kas'}</b></div><strong>{latestReconciliation ? currency(latestReconciliation.difference) : 'Belum ada'}</strong><p>{latestReconciliation ? `${latestReconciliation.wallet?.name ?? 'Kas'} · ${latestReconciliation.reconciled_at}` : 'Belum ada hasil hitung kas'}</p><Link to="/reconciliations">Buka rekonsiliasi <span>→</span></Link></article>
-              <article className="supervisor-metric budget"><div className="supervisor-metric-top"><span>SERAPAN ANGGARAN</span><b>{summary?.status ?? 'Belum diatur'}</b></div><strong>{summary?.budget_total ? `${budgetPercentage.toFixed(1)}%` : '0%'}</strong><p>{summary?.budget_total ? `${currency(summary.spent_total)} dari ${currency(summary.budget_total)}` : 'Belum ada rencana anggaran'}</p><Link to="/budgets">Lihat anggaran <span>→</span></Link></article>
-            </section>
-
-            <div className="supervisor-content-grid">
-              <div className="supervisor-primary-column">
-                <section className="supervisor-panel" id="approval-queue">
-                  <header className="supervisor-panel-heading"><div><span className="supervisor-eyebrow">TINDAKAN PENGAWASAN</span><h2>Antrean Pengajuan</h2></div><Link to="/requests">Lihat semua <span>→</span></Link></header>
-                  {pendingPreview.length ? <div className="supervisor-request-list">{pendingPreview.map((requestItem) => (
-                    <article className="supervisor-request" key={requestItem.id}>
-                      <div className="supervisor-request-icon">▣</div>
-                      <div className="supervisor-request-details"><div><strong>{requestItem.purpose}</strong><span className="supervisor-pending-tag">MENUNGGU</span></div><p>{requestItem.requester} · {requestItem.category ?? 'Tanpa kategori'} · {requestItem.wallet ?? 'Kas belum ditentukan'}</p><small>{requestItem.created_at ? new Date(requestItem.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : 'Waktu tidak tersedia'}{requestItem.description ? ` · ${requestItem.description}` : ''}</small></div>
-                      <div className="supervisor-request-total"><small>Nilai pengajuan</small><strong>{currency(requestItem.amount)}</strong><div>{requestItem.has_attachment && <button type="button" onClick={() => downloadEvidence(requestItem)}>Unduh bukti</button>}</div></div>
-                      <div className="supervisor-request-actions"><button type="button" className="supervisor-button primary" onClick={() => decideRequest(requestItem.id, 'approve')} disabled={busyRequestId === requestItem.id}>{busyRequestId === requestItem.id ? 'Menyimpan...' : 'Setujui'}</button><button type="button" className="supervisor-button reject" onClick={() => decideRequest(requestItem.id, 'reject')} disabled={busyRequestId === requestItem.id}>Tolak</button></div>
-                    </article>
-                  ))}</div> : <div className="supervisor-empty-state"><span>✓</span><strong>Tidak ada pengajuan yang menunggu</strong><p>Antrean approval akan muncul di sini saat Staff mengirim pengajuan.</p></div>}
-                  {pendingPreview.length > 0 && summary?.pending_requests > pendingPreview.length && <Link className="supervisor-more-link" to="/requests">Lihat {summary.pending_requests - pendingPreview.length} pengajuan lainnya</Link>}
-                </section>
-
-                <section className="supervisor-panel supervisor-activity-panel">
-                  <header className="supervisor-panel-heading"><div><span className="supervisor-eyebrow">BUKU KAS TERKINI</span><h2>Aktivitas Transaksi</h2></div><Link to="/transactions">Buka buku kas <span>→</span></Link></header>
-                  <div className="supervisor-activity-list">{(dashboard?.recent_transactions ?? []).slice(0, 6).map((transaction) => (
-                    <article className="supervisor-activity-row" key={transaction.id}><span className={`supervisor-activity-icon ${transaction.transaction_type}`}>{transaction.transaction_type === 'income' ? '↗' : transaction.transaction_type === 'expense' ? '↙' : '⇄'}</span><div><strong>{transaction.description || transaction.merchant || transaction.category || 'Transaksi'}</strong><small>{transaction.date} · {transaction.wallet ?? 'Sumber dana'} · {transaction.category ?? 'Tanpa kategori'}</small></div><strong className={transaction.transaction_type === 'expense' ? 'negative' : 'positive'}>{transaction.transaction_type === 'expense' ? '−' : '+'}{currency(transaction.amount)}</strong></article>
-                  ))}{!dashboard?.recent_transactions?.length && <p className="supervisor-muted">Belum ada transaksi pada periode ini.</p>}</div>
-                </section>
-              </div>
-
-              <aside className="supervisor-secondary-column">
-                <section className="supervisor-panel supervisor-side-panel">
-                  <header className="supervisor-panel-heading"><div><span className="supervisor-eyebrow">KAS & REKONSILIASI</span><h2>Rekonsiliasi Terbaru</h2></div><Link to="/reconciliations" aria-label="Buka semua rekonsiliasi">→</Link></header>
-                  {latestReconciliation ? <div className="supervisor-reconciliation-card"><span className={`supervisor-state ${latestReconciliation.status}`}>{latestReconciliation.status === 'pending' ? 'Perlu review' : 'Sudah direview'}</span><strong>{latestReconciliation.wallet?.name ?? 'Sumber dana'}</strong><p>{latestReconciliation.reconciled_at} · oleh {latestReconciliation.creator?.name ?? 'Pengguna'}</p><div><span>Saldo sistem <b>{currency(latestReconciliation.system_balance)}</b></span><span>Hasil hitung <b>{currency(latestReconciliation.counted_balance)}</b></span><span>Selisih <b>{currency(latestReconciliation.difference)}</b></span></div>{latestReconciliation.status === 'pending' && <Link className="supervisor-button primary" to="/reconciliations">Tinjau rekonsiliasi</Link>}</div> : <div className="supervisor-empty-state compact"><strong>Belum ada rekonsiliasi</strong><p>Hasil hitung saldo kas akan tercatat di sini.</p><Link to="/reconciliations">Buka rekonsiliasi</Link></div>}
-                </section>
-
-                <section className="supervisor-panel supervisor-side-panel">
-                  <header className="supervisor-panel-heading"><div><span className="supervisor-eyebrow">KONTROL ANGGARAN</span><h2>Anggaran Kategori</h2></div><Link to="/budgets" aria-label="Buka anggaran">→</Link></header>
-                  <div className="supervisor-budget-list">{(dashboard?.budget_categories ?? []).slice(0, 4).map((item) => (
-                    <div className="supervisor-budget-row" key={item.category}><div><strong>{item.category}</strong><span>{currency(item.spent)} / {currency(item.amount)}</span></div><div className="supervisor-budget-track"><i className={item.status} style={{ width: `${Math.min(100, Number(item.percentage))}%` }} /></div></div>
-                  ))}{!dashboard?.budget_categories?.length && <p className="supervisor-muted">Belum ada alokasi anggaran kategori.</p>}</div>
-                  <Link className="supervisor-text-link" to="/budgets">Lihat rencana anggaran</Link>
-                </section>
-
-                <section className="supervisor-panel supervisor-side-panel">
-                  <header className="supervisor-panel-heading"><div><span className="supervisor-eyebrow">NOTIFIKASI & ALERT</span><h2>Perlu Diperhatikan</h2></div><Link to="/notifications" aria-label="Buka semua notifikasi">{unreadCount > 0 ? unreadCount : '→'}</Link></header>
-                  <div className="supervisor-alert-list">{notifications.slice(0, 3).map((notification) => (
-                    <article className="supervisor-notice" key={notification.id}><span>{notification.read_at ? '•' : '!'}</span><div><strong>{notification.type?.replaceAll('_', ' ') ?? 'Pembaruan'}</strong><p>{notification.message}</p><small>{notification.created_at ? new Date(notification.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : 'Baru saja'}</small></div></article>
-                  ))}{!notifications.length && <p className="supervisor-muted">Tidak ada notifikasi terbaru.</p>}</div>
-                  <Link className="supervisor-text-link" to="/notifications">Buka pusat notifikasi</Link>
-                </section>
-              </aside>
+          <section className="supervisor-dashboard-boundary">
+            <span className="supervisor-dashboard-boundary-icon" aria-hidden="true">✓</span>
+            <div>
+              <strong>Pemisahan tugas tetap terjaga</strong>
+              <p>Supervisor memeriksa pencatatan, menilai pengajuan, dan me-review rekonsiliasi. Pelaksanaan pembayaran dan hitung fisik dilakukan oleh Staff.</p>
             </div>
-
-            <section className="supervisor-footer-callout"><div><span>✓</span><div><strong>Rekonsiliasi saldo kas</strong><p>Catat hasil hitung fisik dan kirim untuk review supervisor.</p></div></div><Link to="/reconciliations" className="supervisor-button secondary">Mulai rekonsiliasi</Link></section>
+            <Link to="/reconciliations" className="supervisor-button secondary">Lihat rekonsiliasi <span aria-hidden="true">→</span></Link>
+          </section>
         </div>
       </SupervisorFrame>
     );

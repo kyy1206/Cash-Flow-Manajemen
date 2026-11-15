@@ -512,7 +512,10 @@ const UserManagement = () => {
                       <tr><th scope="row">Lihat anggaran usaha</th><td className="allowed">✓</td><td className="allowed">✓</td><td>—</td></tr>
                       <tr><th scope="row">Buat pengajuan pengeluaran</th><td>—</td><td>—</td><td className="allowed">✓</td></tr>
                       <tr><th scope="row">Setujui / tolak pengajuan</th><td>—</td><td className="allowed">✓</td><td>—</td></tr>
-                      <tr><th scope="row">Catat transaksi</th><td className="allowed">✓</td><td className="allowed">✓</td><td className="limited">Dengan aturan approval</td></tr>
+                      <tr><th scope="row">Lihat transaksi usaha</th><td className="allowed">✓</td><td className="allowed">✓</td><td className="limited">Transaksi sendiri</td></tr>
+                      <tr><th scope="row">Koreksi transaksi terposting</th><td className="allowed">✓</td><td>—</td><td>—</td></tr>
+                      <tr><th scope="row">Catat pemasukan/pengeluaran</th><td>—</td><td className="limited">Rutin langsung; wajib approval ke Owner</td><td className="limited">Draft; mengikuti aturan approval</td></tr>
+                      <tr><th scope="row">Transfer antar kas/rekening</th><td className="allowed">✓</td><td>—</td><td>—</td></tr>
                     </tbody>
                   </table>
                 </div>

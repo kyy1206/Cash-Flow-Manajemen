@@ -121,7 +121,7 @@ const BusinessSettings = () => {
         {!loading && businessSettings && (
           <>
             <section className="business-settings-metrics" aria-label="Ringkasan kebijakan">
-              <article><span>Ambang approval Staff</span><strong>{businessSettings?.approval_threshold ? currency(businessSettings.approval_threshold) : 'Tidak disetel'}</strong><small>Pengeluaran Staff pada atau di atas ambang harus diajukan.</small></article>
+              <article><span>Ambang approval</span><strong>{businessSettings?.approval_threshold ? currency(businessSettings.approval_threshold) : 'Tidak disetel'}</strong><small>Staff mengajukan ke Supervisor; Supervisor menunggu Owner.</small></article>
               <article><span>Kategori wajib approval</span><strong>{approvalCategories.length}</strong><small>Aturan kategori tetap berlaku tanpa ambang nominal.</small></article>
               <article><span>Supervisor aktif</span><strong>{activeSupervisors}</strong><small>Supervisor memutuskan pengajuan masuk.</small></article>
               <article><span>Pengajuan menunggu</span><strong>{pendingRequestCount}</strong><small>Perlu ditinjau oleh Supervisor.</small></article>
@@ -129,7 +129,7 @@ const BusinessSettings = () => {
 
             <section className="business-settings-notice">
               <span aria-hidden="true">i</span>
-              <div><strong>Aturan keputusan dalam usaha</strong><p>Owner mengatur identitas dan ambang pengajuan. Pengeluaran Staff wajib diajukan jika memenuhi ambang nominal atau aturan kategori; Supervisor yang memutuskan, sedangkan Owner memantau aktivitas usaha.</p></div>
+              <div><strong>Aturan keputusan dalam usaha</strong><p>Owner mengatur identitas dan ambang approval. Pengeluaran Staff yang memenuhi ambang atau aturan kategori diajukan ke Supervisor; pengeluaran Supervisor yang memenuhi aturan menunggu Owner. Transfer antar-kas hanya dapat dicatat Owner.</p></div>
             </section>
 
             <div className="business-settings-main-grid">

@@ -588,7 +588,7 @@ const CategoryManagement = () => {
                 <div className="category-rule-list">
                   <div><b>01</b><span><strong>Kategori wajib approval</strong><small>{approvalCategories.length ? `${approvalCategories.length} kategori meminta staf mengajukan transaksi ke Supervisor.` : 'Tidak ada kategori yang saat ini ditandai wajib approval.'}</small></span></div>
                   <div><b>02</b><span><strong>Ambang nominal usaha</strong><small>{settingsError ? 'Tidak dapat dimuat; periksa pengaturan usaha.' : hasThreshold ? `Pengeluaran staf senilai ${formattedThreshold} atau lebih harus diajukan.` : 'Belum dikonfigurasi; tidak ada ambang nominal tambahan.'}</small></span></div>
-                  <div><b>03</b><span><strong>Keputusan melalui pengajuan</strong><small>Kategori dan ambang menentukan kewajiban pengajuan; halaman ini tidak mengatur tier atau batas nominal Supervisor.</small></span></div>
+                  <div><b>03</b><span><strong>Keputusan melalui approval</strong><small>Kategori dan ambang menentukan kebutuhan approval: Staff kepada Supervisor, atau Supervisor kepada Owner.</small></span></div>
                 </div>
                 <Link to="/settings" className="category-text-link">Atur nama usaha dan ambang approval <span aria-hidden="true">→</span></Link>
               </article>

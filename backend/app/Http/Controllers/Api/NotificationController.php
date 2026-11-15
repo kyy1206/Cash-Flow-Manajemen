@@ -13,7 +13,7 @@ class NotificationController extends Controller
     public function index(Request $request, NotificationService $notificationService): JsonResponse
     {
         $validated = $request->validate([
-            'category' => ['sometimes', 'in:all,budget,subscription'],
+            'category' => ['sometimes', 'in:all,approval,reconciliation,budget,subscription,debt'],
             'status' => ['sometimes', 'in:all,unread,read'],
             'search' => ['sometimes', 'string', 'max:255'],
         ]);
@@ -25,18 +25,33 @@ class NotificationController extends Controller
             'total' => (clone $userNotifications)->count(),
             'unread_count' => $unreadCount,
             'budget_count' => (clone $userNotifications)
-                ->whereIn('type', ['budget_warning', 'budget_critical', 'budget_overbudget'])
+                ->whereIn('type', ['budget_warning', 'budget_critical', 'budget_overbudget', 'budget_adjustment_request'])
                 ->count(),
             'subscription_count' => (clone $userNotifications)
                 ->where('type', 'subscription_due')
                 ->count(),
+            'debt_count' => (clone $userNotifications)
+                ->whereIn('type', ['debt_escalation', 'debt_follow_up'])
+                ->count(),
+            'approval_count' => (clone $userNotifications)
+                ->whereIn('type', ['expense_request_pending', 'transaction_owner_review'])
+                ->count(),
+            'reconciliation_count' => (clone $userNotifications)
+                ->where('type', 'reconciliation_pending')
+                ->count(),
         ];
 
         $notifications = clone $userNotifications;
-        if (($validated['category'] ?? 'all') === 'budget') {
-            $notifications->whereIn('type', ['budget_warning', 'budget_critical', 'budget_overbudget']);
+        if (($validated['category'] ?? 'all') === 'approval') {
+            $notifications->whereIn('type', ['expense_request_pending', 'transaction_owner_review', 'transaction_owner_approved', 'transaction_owner_revision']);
+        } elseif (($validated['category'] ?? 'all') === 'reconciliation') {
+            $notifications->where('type', 'reconciliation_pending');
+        } elseif (($validated['category'] ?? 'all') === 'budget') {
+            $notifications->whereIn('type', ['budget_warning', 'budget_critical', 'budget_overbudget', 'budget_adjustment_request']);
         } elseif (($validated['category'] ?? 'all') === 'subscription') {
             $notifications->where('type', 'subscription_due');
+        } elseif (($validated['category'] ?? 'all') === 'debt') {
+            $notifications->whereIn('type', ['debt_escalation', 'debt_follow_up']);
         }
 
         if (($validated['status'] ?? 'all') === 'unread') {

@@ -49,12 +49,22 @@ class BusinessWorkflowTest extends TestCase
 
     public function test_approval_does_not_change_balance_until_staff_records_payment(): void
     {
+        $this->travelTo('2026-11-02 10:00:00');
         [$owner, $wallet, $category] = $this->business();
         $supervisor = User::factory()->create(['role' => 'supervisor']);
         $staff = User::factory()->create(['role' => 'staff']);
         $this->assertSame('staff', $staff->role);
         $this->assertTrue($staff->is_active);
         $owner->business()->update(['approval_threshold' => 50000]);
+        $plan = $owner->monthlyPlans()->create([
+            'month' => 11,
+            'year' => 2026,
+            'total_budget' => 100000,
+        ]);
+        $plan->budgets()->create([
+            'category_id' => $category->id,
+            'amount' => 50000,
+        ]);
 
         Sanctum::actingAs($staff);
         $request = $this->postJson('/api/expense-requests', [
@@ -84,6 +94,10 @@ class BusinessWorkflowTest extends TestCase
         $this->assertDatabaseHas('expense_requests', ['id' => $requestId, 'status' => 'paid']);
         $this->assertDatabaseHas('approval_logs', ['expense_request_id' => $requestId, 'approver_id' => $supervisor->id]);
         $this->assertDatabaseHas('audit_logs', ['user_id' => $staff->id, 'action' => 'expense_request.paid']);
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $owner->id,
+            'type' => 'budget_overbudget',
+        ]);
     }
 
     public function test_supervisor_can_reject_an_expense_request_with_a_reason(): void
@@ -116,6 +130,73 @@ class BusinessWorkflowTest extends TestCase
         $this->assertDatabaseCount('transactions', 0);
     }
 
+    public function test_supervisor_can_request_revisions_and_only_the_requesting_staff_can_resubmit(): void
+    {
+        [, $wallet, $category] = $this->business();
+        Storage::fake('local');
+        $staff = User::factory()->create(['role' => 'staff']);
+        $otherStaff = User::factory()->create(['role' => 'staff']);
+        $supervisor = User::factory()->create(['role' => 'supervisor']);
+
+        Sanctum::actingAs($staff);
+        $request = $this->post('/api/expense-requests', [
+            'category_id' => $category->id,
+            'wallet_id' => $wallet->id,
+            'amount' => 25000,
+            'purpose' => 'Pembelian perlengkapan',
+            'attachment' => UploadedFile::fake()->image('bukti-awal.jpg'),
+        ], ['Accept' => 'application/json'])->assertCreated();
+        $requestId = $request->json('data.id');
+        $originalAttachment = DB::table('expense_requests')->where('id', $requestId)->value('attachment_path');
+        Storage::disk('local')->assertExists($originalAttachment);
+
+        Sanctum::actingAs($supervisor);
+        $this->postJson("/api/expense-requests/{$requestId}/request-revision", [
+            'note' => 'Lampirkan rincian barang yang akan dibeli.',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'needs_revision')
+            ->assertJsonPath('data.decision_note', 'Lampirkan rincian barang yang akan dibeli.');
+
+        $this->assertDatabaseHas('approval_logs', [
+            'expense_request_id' => $requestId,
+            'approver_id' => $supervisor->id,
+            'decision' => 'needs_revision',
+            'note' => 'Lampirkan rincian barang yang akan dibeli.',
+        ]);
+        $this->assertDatabaseCount('transactions', 0);
+
+        Sanctum::actingAs($otherStaff);
+        $this->postJson("/api/expense-requests/{$requestId}/resubmit", [
+            'category_id' => $category->id,
+            'wallet_id' => $wallet->id,
+            'amount' => 30000,
+            'purpose' => 'Pembelian perlengkapan dengan rincian',
+        ])->assertForbidden();
+
+        Sanctum::actingAs($staff);
+        $this->post("/api/expense-requests/{$requestId}/resubmit", [
+            'category_id' => $category->id,
+            'wallet_id' => $wallet->id,
+            'amount' => 30000,
+            'purpose' => 'Pembelian perlengkapan dengan rincian',
+            'attachment' => UploadedFile::fake()->image('bukti-perbaikan.jpg'),
+        ], ['Accept' => 'application/json'])->assertOk()
+            ->assertJsonPath('data.status', 'pending')
+            ->assertJsonPath('data.amount', '30000.00')
+            ->assertJsonPath('data.decision_note', null);
+
+        $replacementAttachment = DB::table('expense_requests')->where('id', $requestId)->value('attachment_path');
+        Storage::disk('local')->assertMissing($originalAttachment);
+        Storage::disk('local')->assertExists($replacementAttachment);
+        $this->assertDatabaseHas('expense_requests', [
+            'id' => $requestId,
+            'requested_by' => $staff->id,
+            'status' => 'pending',
+            'amount' => 30000,
+        ]);
+        $this->assertDatabaseCount('transactions', 0);
+    }
+
     public function test_expense_request_list_filters_requests_and_summarizes_all_statuses(): void
     {
         [$owner, $wallet, $category] = $this->business();
@@ -129,6 +210,7 @@ class BusinessWorkflowTest extends TestCase
             ['requested_by' => $staff->id, 'amount' => 30000, 'purpose' => 'Perbaikan grinder', 'status' => 'rejected'],
             ['requested_by' => $staff->id, 'amount' => 40000, 'purpose' => 'Kertas kasir', 'status' => 'paid'],
             ['requested_by' => $otherStaff->id, 'amount' => 15000, 'purpose' => 'Stok gelas', 'status' => 'pending'],
+            ['requested_by' => $otherStaff->id, 'amount' => 12000, 'purpose' => 'Perlengkapan tambahan', 'status' => 'needs_revision'],
         ];
 
         foreach ($records as $record) {
@@ -137,7 +219,7 @@ class BusinessWorkflowTest extends TestCase
                 'wallet_id' => $wallet->id,
                 'decided_by' => $record['status'] === 'pending' ? null : $supervisor->id,
                 'decided_at' => $record['status'] === 'pending' ? null : now(),
-                'decision_note' => $record['status'] === 'rejected' ? 'Belum prioritas' : null,
+                'decision_note' => in_array($record['status'], ['rejected', 'needs_revision'], true) ? 'Perlu diperiksa kembali' : null,
             ]);
         }
 
@@ -145,11 +227,13 @@ class BusinessWorkflowTest extends TestCase
         $this->getJson('/api/expense-requests?status=pending')
             ->assertOk()
             ->assertJsonPath('data.total', 2)
-            ->assertJsonPath('summary.total_count', 5)
-            ->assertJsonPath('summary.total_amount', 115000)
+            ->assertJsonPath('summary.total_count', 6)
+            ->assertJsonPath('summary.total_amount', 127000)
             ->assertJsonPath('summary.pending_count', 2)
             ->assertJsonPath('summary.pending_amount', 25000)
             ->assertJsonPath('summary.approved_count', 1)
+            ->assertJsonPath('summary.needs_revision_count', 1)
+            ->assertJsonPath('summary.needs_revision_amount', 12000)
             ->assertJsonPath('summary.rejected_count', 1)
             ->assertJsonPath('summary.paid_count', 1);
 
@@ -172,6 +256,7 @@ class BusinessWorkflowTest extends TestCase
     public function test_staff_cannot_approve_their_own_request_or_directly_post_required_expenses(): void
     {
         [, $wallet, $category] = $this->business();
+        Storage::fake('local');
         $staff = User::factory()->create(['role' => 'staff']);
         $category->update(['requires_approval' => true]);
         Sanctum::actingAs($staff);
@@ -182,6 +267,7 @@ class BusinessWorkflowTest extends TestCase
             'wallet_id' => $wallet->id,
             'amount' => 10000,
             'date' => '2026-11-02',
+            'evidence' => UploadedFile::fake()->image('bukti.jpg'),
         ])->assertUnprocessable()->assertJsonValidationErrors('amount');
 
         $response = $this->postJson('/api/expense-requests', [
@@ -225,9 +311,10 @@ class BusinessWorkflowTest extends TestCase
         $this->getJson("/api/expense-requests/{$requestId}/evidence")->assertForbidden();
     }
 
-    public function test_staff_can_post_a_reviewed_ocr_receipt_into_the_shared_ledger(): void
+    public function test_staff_can_submit_an_ocr_receipt_for_supervisor_validation(): void
     {
         [, $wallet, $category] = $this->business();
+        Storage::fake('local');
         config()->set('services.receipt_ocr.api_key', 'test-ocr-space-api-key');
         Http::fake([
             'api.ocr.space/*' => Http::response([
@@ -244,7 +331,7 @@ class BusinessWorkflowTest extends TestCase
             'receipt' => UploadedFile::fake()->image('struk.jpg'),
         ])->assertOk()->json('data');
 
-        $transaction = $this->postJson('/api/transactions', [
+        $transaction = $this->post('/api/transactions', [
             'transaction_type' => 'expense',
             'category_id' => $category->id,
             'wallet_id' => $wallet->id,
@@ -254,22 +341,28 @@ class BusinessWorkflowTest extends TestCase
             'payment_method' => $extracted['payment_method'],
             'description' => $extracted['description'],
             'source' => 'ocr',
-        ])->assertCreated()
+            'evidence' => UploadedFile::fake()->image('bukti-transaksi.jpg'),
+        ], ['Accept' => 'application/json'])->assertCreated()
             ->assertJsonPath('data.source', 'ocr')
+            ->assertJsonPath('data.financial_status', 'draft')
+            ->assertJsonPath('data.review_status', 'pending_review')
             ->assertJsonPath('data.merchant', 'TOKO CONTOH');
 
-        $this->getJson('/api/wallets')->assertJsonPath('data.0.balance', 172000);
+        $this->getJson('/api/wallets')->assertJsonPath('data.0.balance', 200000);
         $this->assertDatabaseHas('transactions', [
             'id' => $transaction->json('data.id'),
             'user_id' => $staff->id,
             'source' => 'ocr',
             'transaction_type' => 'expense',
+            'financial_status' => 'draft',
+            'review_status' => 'pending_review',
         ]);
     }
 
-    public function test_transfer_moves_balance_without_becoming_income_or_expense(): void
+    public function test_only_owner_can_transfer_without_it_becoming_income_or_expense(): void
     {
         [$owner, $firstWallet] = $this->business();
+        Storage::fake('local');
         $secondWallet = Wallet::create([
             'created_by' => $owner->id,
             'name' => 'Rekening Bank',
@@ -279,6 +372,17 @@ class BusinessWorkflowTest extends TestCase
         $supervisor = User::factory()->create(['role' => 'supervisor']);
         Sanctum::actingAs($supervisor);
 
+        $this->post('/api/transactions', [
+            'transaction_type' => 'transfer',
+            'wallet_id' => $firstWallet->id,
+            'destination_wallet_id' => $secondWallet->id,
+            'amount' => 25000,
+            'date' => '2026-11-02',
+            'description' => 'Setor kas',
+            'evidence' => UploadedFile::fake()->image('bukti-transfer.jpg'),
+        ], ['Accept' => 'application/json'])->assertForbidden();
+
+        Sanctum::actingAs($owner);
         $this->postJson('/api/transactions', [
             'transaction_type' => 'transfer',
             'wallet_id' => $firstWallet->id,
@@ -287,7 +391,6 @@ class BusinessWorkflowTest extends TestCase
             'date' => '2026-11-02',
             'description' => 'Setor kas',
         ])->assertCreated();
-
         $this->getJson('/api/wallets')->assertJsonPath('data.0.balance', 175000)
             ->assertJsonPath('data.1.balance', 125000);
         $this->getJson('/api/dashboard')
@@ -351,6 +454,14 @@ class BusinessWorkflowTest extends TestCase
         ])->assertCreated();
         $reconciliationId = $created->json('data.id');
 
+        Sanctum::actingAs($supervisor);
+        $this->postJson('/api/reconciliations', [
+            'wallet_id' => $wallet->id,
+            'reconciled_at' => '2026-11-09',
+            'counted_balance' => 210000,
+        ])->assertForbidden();
+
+        Sanctum::actingAs($owner);
         $this->getJson('/api/reconciliations')
             ->assertOk()
             ->assertJsonPath('data.data.0.creator.id', $owner->id)
@@ -366,6 +477,58 @@ class BusinessWorkflowTest extends TestCase
         $this->getJson('/api/reconciliations')
             ->assertOk()
             ->assertJsonPath('data.data.0.reviewer.id', $supervisor->id);
+    }
+
+    public function test_supervisor_can_request_recount_and_only_the_staff_author_can_resubmit_it(): void
+    {
+        [, $wallet] = $this->business();
+        $staff = User::factory()->create(['role' => 'staff']);
+        $otherStaff = User::factory()->create(['role' => 'staff']);
+        $supervisor = User::factory()->create(['role' => 'supervisor']);
+
+        Sanctum::actingAs($staff);
+        $created = $this->postJson('/api/reconciliations', [
+            'wallet_id' => $wallet->id,
+            'reconciled_at' => '2026-11-12',
+            'counted_balance' => 190000,
+            'notes' => 'Hitung awal saat tutup shift.',
+        ])->assertCreated();
+        $reconciliationId = $created->json('data.id');
+
+        Sanctum::actingAs($supervisor);
+        $this->postJson("/api/reconciliations/{$reconciliationId}/request-recount", [
+            'review_notes' => 'Mohon hitung ulang uang fisik dan pastikan kas yang dipilih benar.',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'needs_recount')
+            ->assertJsonPath('data.review_notes', 'Mohon hitung ulang uang fisik dan pastikan kas yang dipilih benar.')
+            ->assertJsonPath('data.reviewer.id', $supervisor->id);
+
+        Sanctum::actingAs($otherStaff);
+        $this->postJson("/api/reconciliations/{$reconciliationId}/resubmit", [
+            'wallet_id' => $wallet->id,
+            'reconciled_at' => '2026-11-12',
+            'counted_balance' => 200000,
+        ])->assertForbidden();
+
+        Sanctum::actingAs($staff);
+        $this->postJson("/api/reconciliations/{$reconciliationId}/resubmit", [
+            'wallet_id' => $wallet->id,
+            'reconciled_at' => '2026-11-12',
+            'counted_balance' => 200000,
+            'notes' => 'Hitung ulang sesuai fisik kas setelah verifikasi.',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'pending')
+            ->assertJsonPath('data.difference', '0.00')
+            ->assertJsonPath('data.review_notes', 'Mohon hitung ulang uang fisik dan pastikan kas yang dipilih benar.');
+
+        $this->assertDatabaseHas('reconciliations', [
+            'id' => $reconciliationId,
+            'created_by' => $staff->id,
+            'status' => 'pending',
+            'difference' => 0,
+            'reviewed_by' => null,
+        ]);
+        $this->getJson('/api/wallets')->assertJsonPath('data.0.balance', 200000);
     }
 
     public function test_reconciliation_filters_and_summaries_cover_all_matching_records(): void
@@ -474,6 +637,7 @@ class BusinessWorkflowTest extends TestCase
             ->assertJsonPath('summary.due_next_7_count', 1);
         $this->assertEquals(120000, $filtered->json('summary.payable_open_amount'));
         $this->assertEquals(50000, $filtered->json('summary.receivable_open_amount'));
+        $this->assertEquals(50000, $filtered->json('summary.receivable_age_0_7_amount'));
         $this->assertEquals(-70000, $filtered->json('summary.net_position'));
         $this->assertEquals(100000, $filtered->json('summary.payable_due_0_7_amount'));
         $this->assertEquals(20000, $filtered->json('summary.payable_no_due_amount'));
@@ -556,6 +720,7 @@ class BusinessWorkflowTest extends TestCase
     public function test_posted_transaction_cannot_be_deleted_and_can_only_be_reversed_once(): void
     {
         [$owner, $wallet] = $this->business();
+        Storage::fake('local');
         $incomeCategory = Category::create([
             'user_id' => $owner->id,
             'name' => 'Penjualan',
@@ -563,13 +728,17 @@ class BusinessWorkflowTest extends TestCase
         ]);
         $staff = User::factory()->create(['role' => 'staff']);
         Sanctum::actingAs($staff);
-        $transaction = $this->postJson('/api/transactions', [
+        $transaction = $this->post('/api/transactions', [
             'transaction_type' => 'income',
             'category_id' => $incomeCategory->id,
             'wallet_id' => $wallet->id,
             'amount' => 50000,
             'date' => '2026-11-02',
-        ])->assertCreated()->json('data.id');
+            'evidence' => UploadedFile::fake()->image('bukti-penjualan.jpg'),
+        ], ['Accept' => 'application/json'])->assertCreated()->json('data.id');
+
+        Sanctum::actingAs(User::factory()->create(['role' => 'supervisor']));
+        $this->postJson("/api/transactions/{$transaction}/validate")->assertOk();
 
         Sanctum::actingAs($owner);
         $this->deleteJson("/api/transactions/{$transaction}")->assertStatus(409);

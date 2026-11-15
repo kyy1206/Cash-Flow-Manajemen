@@ -1,0 +1,829 @@
+.owner-workspace {
+  --owner-motion-fast: 160ms;
+  --owner-motion-base: 240ms;
+  --owner-ease: cubic-bezier(.2, .75, .25, 1);
+  background:
+    radial-gradient(ellipse at 82% 0, rgba(219, 231, 251, .28), transparent 34rem),
+    #f4f6fb;
+}
+
+.owner-chrome-scope {
+  display: contents;
+}
+
+.owner-workspace .supervisor-sidebar {
+  z-index: 5;
+  border-right-color: rgba(224, 230, 241, .82);
+  background: linear-gradient(180deg, #fff 0%, #fbfcff 100%);
+  box-shadow: 8px 0 28px rgba(25, 45, 80, .065), inset -1px 0 rgba(255, 255, 255, .8);
+}
+
+.owner-workspace .supervisor-brand {
+  padding: 6px;
+  border-radius: 12px;
+  transition: background var(--owner-motion-base) ease, transform var(--owner-motion-fast) var(--owner-ease);
+}
+
+.owner-workspace .supervisor-brand:hover {
+  background: #f6f8fd;
+  transform: translateX(2px);
+}
+
+.owner-workspace .supervisor-brand-mark {
+  box-shadow: 0 5px 12px rgba(23, 75, 184, .17);
+  transition: transform var(--owner-motion-base) var(--owner-ease), box-shadow var(--owner-motion-base) var(--owner-ease);
+}
+
+.owner-workspace .supervisor-brand:hover .supervisor-brand-mark {
+  transform: rotate(-5deg) scale(1.06);
+  box-shadow: 0 8px 17px rgba(23, 75, 184, .22);
+}
+
+.owner-workspace .supervisor-business-chip {
+  padding: 9px 10px;
+  border-color: #e3eaf5;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #fbfcff, #f3f6fd);
+  box-shadow: 0 3px 10px rgba(31, 51, 91, .04);
+  transition:
+    transform var(--owner-motion-fast) var(--owner-ease),
+    border-color var(--owner-motion-fast) ease,
+    background var(--owner-motion-fast) ease,
+    box-shadow var(--owner-motion-fast) ease;
+}
+
+.owner-workspace .supervisor-business-chip:hover {
+  border-color: #cad8ef;
+  background: #f3f7ff;
+  box-shadow: 0 6px 14px rgba(31, 51, 91, .08);
+  transform: translateY(-1px);
+}
+
+.owner-workspace .supervisor-business-chip i,
+.owner-workspace .supervisor-online i {
+  box-shadow: 0 0 0 3px rgba(33, 166, 116, .1);
+  animation: owner-status-pulse 2.8s ease-in-out infinite;
+}
+
+.owner-workspace .supervisor-nav-link {
+  position: relative;
+  isolation: isolate;
+  min-height: 37px;
+  padding: 6px 9px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  transition:
+    transform var(--owner-motion-fast) var(--owner-ease),
+    background var(--owner-motion-fast) ease,
+    color var(--owner-motion-fast) ease,
+    box-shadow var(--owner-motion-fast) ease;
+}
+
+.owner-workspace .supervisor-nav-link::before {
+  position: absolute;
+  z-index: -1;
+  inset: 5px auto 5px 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: #174bb8;
+  content: "";
+  opacity: 0;
+  transform: scaleY(.5);
+  transition: opacity var(--owner-motion-fast) ease, transform var(--owner-motion-fast) var(--owner-ease);
+}
+
+.owner-workspace .supervisor-nav-link:hover {
+  background: #f4f7fd;
+  box-shadow: 0 3px 9px rgba(28, 52, 94, .055);
+  transform: translateX(3px);
+}
+
+.owner-workspace .supervisor-nav-link.active {
+  border-color: #e1e9fa;
+  background: linear-gradient(100deg, #edf3ff, #f7f9ff);
+  box-shadow: 0 3px 10px rgba(23, 75, 184, .075), inset 0 0 0 1px rgba(23, 75, 184, .035);
+}
+
+.owner-workspace .supervisor-nav-link.active::before {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
+.owner-workspace .supervisor-nav-link > span {
+  display: grid;
+  width: 23px;
+  height: 23px;
+  flex: 0 0 23px;
+  place-items: center;
+  border-radius: 7px;
+  transition:
+    transform var(--owner-motion-fast) var(--owner-ease),
+    color var(--owner-motion-fast) ease,
+    background var(--owner-motion-fast) ease;
+}
+
+.owner-workspace .supervisor-nav-link:hover > span {
+  background: #e9effb;
+  transform: rotate(-4deg) scale(1.08);
+}
+
+.owner-workspace .supervisor-nav-link.active > span {
+  background: #e3ebff;
+  color: #174bb8;
+}
+
+.owner-workspace .supervisor-nav-link b {
+  box-shadow: 0 2px 6px rgba(180, 51, 51, .18);
+  transition: transform var(--owner-motion-fast) var(--owner-ease), box-shadow var(--owner-motion-fast) ease;
+}
+
+.owner-workspace .supervisor-nav-link:hover b {
+  box-shadow: 0 3px 8px rgba(180, 51, 51, .25);
+  transform: scale(1.06);
+}
+
+.owner-workspace .supervisor-nav-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-top: 3px;
+  letter-spacing: .075em;
+}
+
+.owner-workspace .supervisor-nav-heading::after {
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(90deg, #e8edf5, transparent);
+  content: "";
+}
+
+.owner-workspace .supervisor-authority-note {
+  position: relative;
+  overflow: hidden;
+  padding: 11px 10px 11px 13px;
+  border-color: #e2e9f8;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #f8faff, #f1f5ff);
+  box-shadow: 0 4px 12px rgba(31, 51, 91, .045);
+  transition: transform var(--owner-motion-fast) var(--owner-ease), box-shadow var(--owner-motion-fast) ease;
+}
+
+.owner-workspace .supervisor-authority-note::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(180deg, #4973d0, #174bb8);
+  content: "";
+}
+
+.owner-workspace .supervisor-authority-note:hover {
+  box-shadow: 0 7px 16px rgba(31, 51, 91, .075);
+  transform: translateY(-2px);
+}
+
+.owner-workspace .supervisor-account {
+  padding-top: 12px;
+  border-color: #e9edf4;
+}
+
+.owner-workspace .supervisor-avatar {
+  box-shadow: 0 3px 9px rgba(23, 75, 184, .12);
+  transition: transform var(--owner-motion-fast) var(--owner-ease), box-shadow var(--owner-motion-fast) ease;
+}
+
+.owner-workspace .supervisor-account:hover .supervisor-avatar {
+  box-shadow: 0 5px 12px rgba(23, 75, 184, .2);
+  transform: rotate(-5deg) scale(1.06);
+}
+
+.owner-workspace .supervisor-account button {
+  border-radius: 8px;
+  transition: transform var(--owner-motion-fast) var(--owner-ease), background var(--owner-motion-fast) ease, color var(--owner-motion-fast) ease;
+}
+
+.owner-workspace .supervisor-account button:hover {
+  background: #edf2fb;
+  color: #174bb8;
+  transform: translateX(2px);
+}
+
+.owner-workspace .supervisor-account button:active {
+  transform: scale(.94);
+}
+
+.owner-workspace .supervisor-navigation {
+  scrollbar-color: #d7dfed transparent;
+  scrollbar-width: thin;
+}
+
+.owner-workspace .supervisor-navigation::-webkit-scrollbar {
+  width: 5px;
+}
+
+.owner-workspace .supervisor-navigation::-webkit-scrollbar-thumb {
+  border-radius: 99px;
+  background: #d7dfed;
+}
+
+.owner-workspace .supervisor-account button,
+.owner-workspace .supervisor-notification-button,
+.owner-workspace .supervisor-action-link {
+  transition:
+    transform var(--owner-motion-fast) var(--owner-ease),
+    background var(--owner-motion-fast) ease,
+    color var(--owner-motion-fast) ease,
+    box-shadow var(--owner-motion-fast) ease;
+}
+
+.owner-workspace .supervisor-account button:hover,
+.owner-workspace .supervisor-notification-button:hover,
+.owner-workspace .supervisor-action-link:hover {
+  transform: translateY(-2px);
+}
+
+.owner-workspace .supervisor-notification-button:hover {
+  border-color: #c9d8f1;
+  background: #f3f7ff;
+  box-shadow: 0 4px 12px rgba(23, 75, 184, .1);
+}
+
+.owner-workspace .supervisor-notification-button b {
+  animation: owner-badge-pop 2.4s ease-in-out infinite;
+}
+
+.owner-workspace .supervisor-topbar {
+  position: sticky;
+  z-index: 4;
+  top: 0;
+  min-height: 72px;
+  padding: 10px 26px;
+  background: rgba(247, 248, 253, .94);
+  box-shadow: 0 3px 14px rgba(25, 45, 80, .025);
+  backdrop-filter: blur(14px);
+}
+
+.owner-workspace .owner-topbar-business {
+  display: flex;
+  min-width: 0;
+  max-width: min(52vw, 430px);
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px;
+  border: 1px solid rgba(226, 231, 241, .82);
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 4px 16px rgba(31, 51, 91, .055);
+  transition: transform var(--owner-motion-base) var(--owner-ease), box-shadow var(--owner-motion-base) ease;
+}
+
+.owner-workspace .owner-topbar-business:hover {
+  box-shadow: 0 7px 20px rgba(31, 51, 91, .09);
+  transform: translateY(-1px);
+}
+
+.owner-workspace .owner-topbar-business-icon {
+  display: grid;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 8px;
+  background: #eef3ff;
+  color: #174bb8;
+  font-size: 15px;
+}
+
+.owner-workspace .owner-topbar-business strong {
+  overflow: hidden;
+  color: #344158;
+  font-size: 13px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.owner-workspace .owner-topbar-divider {
+  flex: 0 0 auto;
+  color: #c1c9d6;
+  font-size: 15px;
+}
+
+.owner-workspace .owner-topbar-session {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: #eff5ff;
+  color: #315dc2;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.owner-workspace .owner-topbar-session i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #315dc2;
+  box-shadow: 0 0 0 3px rgba(49, 93, 194, .09);
+  animation: owner-status-pulse 2.8s ease-in-out infinite;
+}
+
+.owner-workspace .owner-topbar-actions {
+  gap: 12px;
+}
+
+.owner-workspace .owner-cash-action {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 19px;
+  border-radius: 11px;
+  background: #244bb7;
+  box-shadow: 0 5px 12px rgba(36, 75, 183, .19);
+  font-size: 12px;
+  transition: transform var(--owner-motion-fast) var(--owner-ease), box-shadow var(--owner-motion-fast) ease, background var(--owner-motion-fast) ease;
+}
+
+.owner-workspace .owner-cash-action > span {
+  font-size: 16px;
+  transition: transform var(--owner-motion-fast) var(--owner-ease);
+}
+
+.owner-workspace .owner-cash-action:hover {
+  background: #1d419f;
+  box-shadow: 0 8px 17px rgba(36, 75, 183, .25);
+  transform: translateY(-2px);
+}
+
+.owner-workspace .owner-cash-action:hover > span {
+  transform: rotate(90deg);
+}
+
+.owner-workspace .owner-cash-action:active {
+  transform: translateY(0) scale(.98);
+}
+
+.owner-workspace .supervisor-notification-button {
+  width: 42px;
+  height: 42px;
+  border: 0;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(31, 51, 91, .075);
+  font-size: 18px;
+}
+
+.owner-workspace .supervisor-notification-button > span {
+  display: inline-block;
+}
+
+.owner-workspace .supervisor-notification-button:hover > span {
+  animation: owner-bell-ring 480ms ease-in-out;
+}
+
+.owner-workspace .owner-profile-link {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 12px 5px 7px;
+  border: 1px solid rgba(226, 231, 241, .75);
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(31, 51, 91, .055);
+  text-decoration: none;
+  transition: transform var(--owner-motion-fast) var(--owner-ease), box-shadow var(--owner-motion-fast) ease;
+}
+
+.owner-workspace .owner-profile-link:hover {
+  box-shadow: 0 7px 18px rgba(31, 51, 91, .1);
+  transform: translateY(-2px);
+}
+
+.owner-workspace .owner-profile-link:focus-visible,
+.owner-workspace .owner-cash-action:focus-visible {
+  outline: 3px solid rgba(49, 93, 194, .3);
+  outline-offset: 3px;
+}
+
+.owner-workspace .owner-profile-link > i {
+  display: grid;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 50%;
+  background: #123e9e;
+  color: #fff;
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 750;
+  transition: transform var(--owner-motion-fast) var(--owner-ease);
+}
+
+.owner-workspace .owner-profile-link:hover > i {
+  transform: scale(1.06);
+}
+
+.owner-workspace .owner-profile-link > span:nth-child(2) {
+  min-width: 0;
+}
+
+.owner-workspace .owner-profile-link strong,
+.owner-workspace .owner-profile-link small {
+  display: block;
+}
+
+.owner-workspace .owner-profile-link strong {
+  max-width: 126px;
+  overflow: hidden;
+  color: #344158;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.owner-workspace .owner-profile-link small {
+  margin-top: 1px;
+  color: #8792a4;
+  font-size: 10px;
+}
+
+.owner-workspace .owner-profile-arrow {
+  margin-left: 2px;
+  color: #8792a4;
+  font-size: 13px;
+  transition: color var(--owner-motion-fast) ease, transform var(--owner-motion-fast) var(--owner-ease);
+}
+
+.owner-workspace .owner-profile-link:hover .owner-profile-arrow {
+  color: #315dc2;
+  transform: translate(1px, -1px);
+}
+
+.owner-workspace .supervisor-page-content > * {
+  animation: owner-page-enter 420ms var(--owner-ease) both;
+}
+
+.owner-workspace .supervisor-page-content [class*="panel"],
+.owner-workspace .supervisor-page-content [class*="summary-card"],
+.owner-workspace .supervisor-page-content [class*="metric-card"],
+.owner-workspace .supervisor-page-content [class*="kpi-card"],
+.owner-workspace .supervisor-page-content [class*="allocation-card"],
+.owner-workspace .supervisor-page-content [class*="audit-summary-card"],
+.owner-workspace .supervisor-page-content [class*="settings-card"],
+.owner-workspace .supervisor-page-content [class*="profile-security-card"],
+.owner-workspace .supervisor-page-content [class*="notification-side-card"] {
+  transition:
+    transform var(--owner-motion-base) var(--owner-ease),
+    border-color var(--owner-motion-base) ease,
+    box-shadow var(--owner-motion-base) ease;
+}
+
+.owner-workspace .supervisor-page-content .users-governance-card,
+.owner-workspace .supervisor-page-content .users-metric {
+  transition:
+    transform var(--owner-motion-base) var(--owner-ease),
+    border-color var(--owner-motion-base) ease,
+    box-shadow var(--owner-motion-base) ease;
+}
+
+.owner-workspace .supervisor-page-content .supervisor-panel:hover,
+.owner-workspace .supervisor-page-content .business-panel:hover,
+.owner-workspace .supervisor-page-content .report-panel:hover,
+.owner-workspace .supervisor-page-content .report-summary-card:hover,
+.owner-workspace .supervisor-page-content .owner-executive-kpi:hover,
+.owner-workspace .supervisor-page-content .finance-plan-card:hover,
+.owner-workspace .supervisor-page-content .finance-allocation-card:hover,
+.owner-workspace .supervisor-page-content .budget-kpi-card:hover,
+.owner-workspace .supervisor-page-content .audit-summary-card:hover,
+.owner-workspace .supervisor-page-content .audit-log-panel:hover,
+.owner-workspace .supervisor-page-content .business-settings-card:hover,
+.owner-workspace .supervisor-page-content .users-governance-card:hover,
+.owner-workspace .supervisor-page-content .users-metric:hover,
+.owner-workspace .supervisor-page-content .category-metric:hover,
+.owner-workspace .supervisor-page-content .notification-side-card:hover,
+.owner-workspace .supervisor-page-content .profile-security-card:hover,
+.owner-workspace .supervisor-page-content .subscription-metric-card:hover,
+.owner-workspace .supervisor-page-content .subscription-breakdown-card:hover,
+.owner-workspace .supervisor-page-content .subscription-savings-card:hover {
+  border-color: #d7e1f0;
+  box-shadow: 0 8px 22px rgba(23, 43, 77, .065);
+  transform: translateY(-2px);
+}
+
+.owner-workspace .supervisor-page-content .owner-executive-kpi,
+.owner-workspace .supervisor-page-content .supervisor-metric,
+.owner-workspace .supervisor-page-content .dashboard-kpi,
+.owner-workspace .supervisor-page-content .budget-kpi-card,
+.owner-workspace .supervisor-page-content .audit-summary-card,
+.owner-workspace .supervisor-page-content .users-metric,
+.owner-workspace .supervisor-page-content .category-metric,
+.owner-workspace .supervisor-page-content .notification-summary article,
+.owner-workspace .supervisor-page-content .profile-security-metrics article,
+.owner-workspace .supervisor-page-content .subscription-metric-card {
+  animation: owner-card-enter 440ms var(--owner-ease) both;
+}
+
+.owner-workspace .supervisor-page-content .owner-executive-kpi:nth-child(2),
+.owner-workspace .supervisor-page-content .supervisor-metric:nth-child(2),
+.owner-workspace .supervisor-page-content .dashboard-kpi:nth-child(2),
+.owner-workspace .supervisor-page-content .budget-kpi-card:nth-child(2),
+.owner-workspace .supervisor-page-content .audit-summary-card:nth-child(2),
+.owner-workspace .supervisor-page-content .users-metric:nth-child(2),
+.owner-workspace .supervisor-page-content .category-metric:nth-child(2),
+.owner-workspace .supervisor-page-content .notification-summary article:nth-child(2),
+.owner-workspace .supervisor-page-content .profile-security-metrics article:nth-child(2),
+.owner-workspace .supervisor-page-content .subscription-metric-card:nth-child(2) {
+  animation-delay: 45ms;
+}
+
+.owner-workspace .supervisor-page-content .owner-executive-kpi:nth-child(3),
+.owner-workspace .supervisor-page-content .supervisor-metric:nth-child(3),
+.owner-workspace .supervisor-page-content .dashboard-kpi:nth-child(3),
+.owner-workspace .supervisor-page-content .budget-kpi-card:nth-child(3),
+.owner-workspace .supervisor-page-content .audit-summary-card:nth-child(3),
+.owner-workspace .supervisor-page-content .users-metric:nth-child(3),
+.owner-workspace .supervisor-page-content .category-metric:nth-child(3),
+.owner-workspace .supervisor-page-content .notification-summary article:nth-child(3),
+.owner-workspace .supervisor-page-content .profile-security-metrics article:nth-child(3),
+.owner-workspace .supervisor-page-content .subscription-metric-card:nth-child(3) {
+  animation-delay: 90ms;
+}
+
+.owner-workspace .supervisor-page-content .owner-executive-kpi:nth-child(4),
+.owner-workspace .supervisor-page-content .supervisor-metric:nth-child(4),
+.owner-workspace .supervisor-page-content .dashboard-kpi:nth-child(4),
+.owner-workspace .supervisor-page-content .budget-kpi-card:nth-child(4),
+.owner-workspace .supervisor-page-content .audit-summary-card:nth-child(4),
+.owner-workspace .supervisor-page-content .users-metric:nth-child(4),
+.owner-workspace .supervisor-page-content .category-metric:nth-child(4),
+.owner-workspace .supervisor-page-content .notification-summary article:nth-child(4),
+.owner-workspace .supervisor-page-content .profile-security-metrics article:nth-child(4),
+.owner-workspace .supervisor-page-content .subscription-metric-card:nth-child(4) {
+  animation-delay: 135ms;
+}
+
+.owner-workspace .supervisor-page-content button,
+.owner-workspace .supervisor-page-content a,
+.owner-workspace .supervisor-page-content input,
+.owner-workspace .supervisor-page-content select,
+.owner-workspace .supervisor-page-content textarea,
+.owner-workspace .supervisor-account button {
+  transition:
+    color var(--owner-motion-fast) ease,
+    background-color var(--owner-motion-fast) ease,
+    border-color var(--owner-motion-fast) ease,
+    box-shadow var(--owner-motion-fast) ease,
+    transform var(--owner-motion-fast) var(--owner-ease);
+}
+
+.owner-workspace .supervisor-page-content button:hover:not(:disabled) {
+  filter: brightness(1.025);
+}
+
+.owner-workspace .supervisor-page-content button:active:not(:disabled),
+.owner-workspace .supervisor-account button:active {
+  transform: translateY(1px) scale(.98);
+}
+
+.owner-workspace .supervisor-page-content :is(
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  [tabindex]:not([tabindex="-1"])
+):focus-visible,
+.owner-workspace .supervisor-account button:focus-visible,
+.owner-workspace .supervisor-nav-link:focus-visible {
+  outline: 3px solid rgba(49, 93, 194, .28);
+  outline-offset: 2px;
+}
+
+.owner-workspace .supervisor-page-content input:focus,
+.owner-workspace .supervisor-page-content select:focus,
+.owner-workspace .supervisor-page-content textarea:focus {
+  border-color: #86a4dc;
+  box-shadow: 0 0 0 3px rgba(49, 93, 194, .1);
+}
+
+.owner-workspace .supervisor-page-content table tbody tr {
+  transition: background-color var(--owner-motion-fast) ease, box-shadow var(--owner-motion-fast) ease;
+}
+
+.owner-workspace .supervisor-page-content table tbody tr:hover {
+  background-color: #f5f8fd;
+  box-shadow: inset 3px 0 #9ab4e4;
+}
+
+.owner-workspace .supervisor-page-content .owner-cashflow-bars i {
+  transform: scaleY(0);
+  transform-origin: bottom;
+  animation: owner-chart-grow 650ms var(--owner-ease) 160ms forwards;
+}
+
+.owner-workspace .supervisor-page-content [role="dialog"],
+.owner-workspace .supervisor-page-content [class*="modal-backdrop"],
+.owner-workspace .supervisor-page-content [class*="dialog-backdrop"] {
+  animation: owner-overlay-enter 180ms ease-out both;
+}
+
+.owner-workspace .supervisor-page-content .audit-modal,
+.owner-workspace .supervisor-page-content .category-modal,
+.owner-workspace .supervisor-page-content .finance-modal,
+.owner-workspace .supervisor-page-content .staff-modal,
+.owner-workspace .supervisor-page-content .expense-detail-dialog,
+.owner-workspace .supervisor-page-content .users-modal,
+.owner-workspace .supervisor-page-content .subscription-modal {
+  animation: owner-dialog-enter 240ms var(--owner-ease) both;
+}
+
+@keyframes owner-page-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes owner-card-enter {
+  from { opacity: 0; transform: translateY(10px) scale(.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes owner-dialog-enter {
+  from { opacity: 0; transform: translateY(8px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes owner-overlay-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes owner-chart-grow {
+  to { transform: scaleY(1); }
+}
+
+@keyframes owner-status-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(33, 166, 116, .08); }
+  50% { box-shadow: 0 0 0 5px rgba(33, 166, 116, .15); }
+}
+
+@keyframes owner-badge-pop {
+  0%, 88%, 100% { transform: scale(1); }
+  93% { transform: scale(1.1); }
+}
+
+@keyframes owner-bell-ring {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-12deg); }
+  55% { transform: rotate(10deg); }
+  78% { transform: rotate(-5deg); }
+}
+
+@media (max-width: 1100px) {
+  .owner-workspace .supervisor-topbar {
+    flex-wrap: wrap;
+  }
+
+  .owner-workspace .owner-topbar-business {
+    max-width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .owner-workspace .owner-topbar-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 700px) {
+  .owner-workspace .supervisor-topbar {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .owner-workspace .owner-topbar-business {
+    max-width: 100%;
+    align-self: flex-start;
+  }
+
+  .owner-workspace .owner-topbar-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 420px) {
+  .owner-workspace .supervisor-topbar {
+    padding: 10px 12px;
+  }
+
+  .owner-workspace .owner-topbar-business {
+    width: 100%;
+    gap: 7px;
+    padding: 8px 10px;
+  }
+
+  .owner-workspace .owner-topbar-business strong {
+    font-size: 11px;
+  }
+
+  .owner-workspace .owner-topbar-session {
+    gap: 5px;
+    padding: 5px 8px;
+    font-size: 9px;
+  }
+
+  .owner-workspace .owner-topbar-actions {
+    gap: 7px;
+  }
+
+  .owner-workspace .owner-cash-action {
+    min-height: 40px;
+    gap: 5px;
+    padding: 0 10px;
+    font-size: 10px;
+  }
+
+  .owner-workspace .owner-profile-link {
+    min-height: 42px;
+    gap: 7px;
+    padding-right: 9px;
+  }
+
+  .owner-workspace .owner-profile-link > i {
+    flex-basis: 31px;
+    width: 31px;
+    height: 31px;
+  }
+
+  .owner-workspace .owner-profile-link strong {
+    max-width: 82px;
+    font-size: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .owner-workspace *,
+  .owner-workspace *::before,
+  .owner-workspace *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+
+  .owner-workspace .supervisor-page-content button:hover:not(:disabled),
+  .owner-workspace .supervisor-nav-link:hover,
+  .owner-workspace .supervisor-page-content .supervisor-panel:hover,
+  .owner-workspace .supervisor-page-content .business-panel:hover,
+  .owner-workspace .supervisor-page-content .report-panel:hover,
+  .owner-workspace .supervisor-page-content .report-summary-card:hover,
+  .owner-workspace .supervisor-page-content .owner-executive-kpi:hover,
+  .owner-workspace .supervisor-page-content .finance-plan-card:hover,
+  .owner-workspace .supervisor-page-content .finance-allocation-card:hover,
+  .owner-workspace .supervisor-page-content .budget-kpi-card:hover,
+  .owner-workspace .supervisor-page-content .audit-summary-card:hover,
+  .owner-workspace .supervisor-page-content .audit-log-panel:hover,
+  .owner-workspace .supervisor-page-content .business-settings-card:hover,
+  .owner-workspace .supervisor-page-content .users-governance-card:hover,
+  .owner-workspace .supervisor-page-content .users-metric:hover,
+  .owner-workspace .supervisor-page-content .category-metric:hover,
+  .owner-workspace .supervisor-page-content .notification-side-card:hover,
+  .owner-workspace .supervisor-page-content .profile-security-card:hover,
+  .owner-workspace .supervisor-page-content .subscription-metric-card:hover,
+  .owner-workspace .supervisor-page-content .subscription-breakdown-card:hover,
+  .owner-workspace .supervisor-page-content .subscription-savings-card:hover {
+    transform: none;
+  }
+
+  .owner-workspace .supervisor-brand:hover,
+  .owner-workspace .supervisor-business-chip:hover,
+  .owner-workspace .supervisor-nav-link:hover,
+  .owner-workspace .supervisor-authority-note:hover,
+  .owner-workspace .supervisor-account:hover .supervisor-avatar,
+  .owner-workspace .supervisor-account button:hover,
+  .owner-workspace .supervisor-account button:active {
+    transform: none;
+  }
+
+  .owner-workspace .supervisor-nav-link:hover > span,
+  .owner-workspace .supervisor-nav-link:hover b {
+    transform: none;
+  }
+
+  .owner-workspace .owner-topbar-business:hover,
+  .owner-workspace .owner-cash-action:hover,
+  .owner-workspace .owner-cash-action:active,
+  .owner-workspace .owner-profile-link:hover,
+  .owner-workspace .owner-profile-link:hover > i,
+  .owner-workspace .owner-profile-link:hover .owner-profile-arrow {
+    transform: none;
+  }
+}
