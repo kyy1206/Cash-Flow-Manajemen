@@ -39,9 +39,9 @@
 
 .landing-brand { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 10px; color: var(--landing-ink); text-decoration: none; }
 .landing-brand-mark {
-  width: 82px;
-  height: 82px;
-  flex: 0 0 82px;
+  width: 64px;
+  height: 64px;
+  flex: 0 0 64px;
   object-fit: contain;
 }
 .landing-brand strong, .landing-brand small { display: block; }

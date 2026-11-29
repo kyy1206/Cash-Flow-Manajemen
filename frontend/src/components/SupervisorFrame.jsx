@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
+import StaffFrame from './StaffFrame';
 import '../pages/SupervisorDashboard.css';
 import '../pages/OwnerExperience.css';
 
@@ -76,7 +77,6 @@ const SupervisorFrame = ({ active, unreadCount = 0, onLogout, children }) => {
   const [logoutError, setLogoutError] = useState('');
   const role = user?.role ?? 'staff';
   const roleLabel = { owner: 'Owner', supervisor: 'Supervisor', staff: 'Staff' }[role];
-  const portalLabel = { owner: 'OWNER PORTAL', supervisor: 'PORTAL PENGAWASAN', staff: 'KEUANGAN UMKM' }[role];
   const navigation = navigationByRole[role] ?? navigationByRole.staff;
   const actionLabel = role === 'supervisor' ? 'Tinjau Pengajuan' : 'Catat transaksi';
   const actionPath = role === 'supervisor' ? '/requests' : '/transactions';
@@ -96,6 +96,14 @@ const SupervisorFrame = ({ active, unreadCount = 0, onLogout, children }) => {
       setLogoutError('Gagal keluar dari akun. Coba lagi.');
     }
   };
+
+  if (role === 'staff') {
+    return (
+      <StaffFrame active={active} unreadCount={unreadCount} onLogout={onLogout}>
+        {children}
+      </StaffFrame>
+    );
+  }
 
   return (
     <div className={role === 'owner' ? 'supervisor-app owner-workspace' : 'supervisor-app'}>

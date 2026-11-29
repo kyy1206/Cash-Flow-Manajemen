@@ -51,7 +51,7 @@ function Register() {
       <style>{`
         .setup-page { min-height: 100vh; display: grid; place-items: center; padding: 24px; box-sizing: border-box; background: #f5f7fb; color: #172033; font-family: inherit; }
         .setup-card { width: min(100%, 430px); display: grid; gap: 14px; padding: 30px; border: 1px solid #e8ebf1; border-radius: 14px; background: #fff; box-shadow: 0 12px 32px #0f172a0d; }
-        .setup-mark { display: block; width: 118px; height: 118px; object-fit: contain; }
+        .setup-mark { display: block; width: 90px; height: 90px; object-fit: contain; }
         .setup-eyebrow { color: #174bb8; font-size: 10px; font-weight: 800; }
         .setup-card h1 { margin: -8px 0 0; font-size: 24px; }
         .setup-card p { margin: -8px 0 4px; color: #718096; font-size: 13px; line-height: 1.5; }

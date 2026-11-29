@@ -152,7 +152,7 @@ Transaksi `posted` tidak dapat diedit atau dihapus. Owner membuat transaksi reve
 ## 7. Catatan kondisi implementasi saat ini
 
 1. **Subscription bukan bagian dari submenu role.** Halaman `/subscriptions` dan API subscription masih tersedia jika URL dibuka langsung oleh pengguna terautentikasi. Data subscription dimiliki masing-masing akun, bukan data keuangan bersama usaha. Ini adalah modul lama/terpisah, bukan kewenangan operasional Owner, Supervisor, atau Staff.
-2. **Tampilan Staff belum sepenuhnya seragam.** Dashboard Staff menggunakan `StaffFrame`, sedangkan beberapa halaman operasional menggunakan `SupervisorFrame` dengan menu Staff. Perbedaan ini berada pada presentasi; hak akses backend tetap berlaku.
+2. **Tampilan Staff sudah diseragamkan.** Seluruh halaman role Staff menggunakan `StaffFrame` dengan identitas, sidebar, topbar, warna teal, permukaan, tombol, tabel, dan status yang konsisten. Halaman Owner tetap menggunakan frame biru, sedangkan Supervisor menggunakan frame biru pengawasan.
 3. **Endpoint setup Owner saat ini dapat membuat lebih dari satu usaha.** Status setup selalu menyatakan setup diperlukan, sedangkan pembuatan Owner dibatasi rate limit. Pembuatan akun tim setelahnya dilakukan dari menu Pengguna oleh Owner. Karena itu sistem saat ini mendukung beberapa usaha terisolasi dalam satu deployment, bukan hanya satu usaha per instalasi seperti deskripsi lama.
 4. Halaman yang dilindungi login meliputi Dashboard, Transaksi, Pengajuan, Kas & Rekening, Utang & Piutang, Rekonsiliasi, Anggaran, Laporan, Notifikasi, Profil, dan modul Subscription. Menu tidak selalu identik antarrole; aksi dan data tetap mengikuti role.
 

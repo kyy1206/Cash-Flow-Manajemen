@@ -36,9 +36,9 @@
 }
 
 .staff-brand-mark {
-  width: 118px;
-  height: 118px;
-  flex: 0 0 118px;
+  width: 78px;
+  height: 78px;
+  flex: 0 0 78px;
   object-fit: contain;
 }
 
@@ -1387,6 +1387,113 @@
 
 .staff-modal {
   animation: staff-modal-enter 220ms ease-out both;
+}
+
+/* Keep every operational page in the same teal Staff style.
+   Some Staff routes reuse shared workspace components, so these rules
+   normalize their headings, surfaces, controls, and table accents. */
+.staff-app .staff-main {
+  background: #f8fafc;
+}
+
+.staff-app .staff-page-content {
+  background: transparent;
+}
+
+.staff-app .supervisor-page-heading,
+.staff-app .owner-page-heading,
+.staff-app .profile-security-heading,
+.staff-app .business-settings-heading,
+.staff-app .audit-owner-heading,
+.staff-app .wallet-page-heading,
+.staff-app .report-page-heading {
+  color: #0f172a;
+}
+
+.staff-app .supervisor-page-heading h1,
+.staff-app .owner-page-heading h1,
+.staff-app .owner-page-heading h2,
+.staff-app .profile-security-heading h1,
+.staff-app .business-settings-heading h1,
+.staff-app .audit-owner-heading h1,
+.staff-app .report-page-heading h1,
+.staff-app .business-section-heading h2,
+.staff-app .staff-page-heading h1 {
+  color: #0f172a;
+}
+
+.staff-app .supervisor-eyebrow,
+.staff-app .owner-kicker,
+.staff-app .profile-security-breadcrumb,
+.staff-app .business-settings-breadcrumb,
+.staff-app .audit-owner-breadcrumb,
+.staff-app .report-kicker,
+.staff-app .staff-eyebrow {
+  color: #0d9488;
+}
+
+.staff-app .business-panel,
+.staff-app .supervisor-panel,
+.staff-app .owner-section,
+.staff-app .owner-editor,
+.staff-app .profile-security-panel,
+.staff-app .report-panel,
+.staff-app .audit-owner-panel,
+.staff-app .business-settings-owner-panel {
+  border-color: #ccfbf1;
+  background: #fff;
+  box-shadow: 0 2px 10px rgb(15 118 110 / 4%);
+}
+
+.staff-app .business-button,
+.staff-app .staff-button.primary,
+.staff-app .supervisor-button.primary,
+.staff-app .owner-cash-action,
+.staff-app .profile-security-save,
+.staff-app .business-settings-save {
+  border-color: #0f766e;
+  background: #0f766e;
+  color: #fff;
+}
+
+.staff-app .business-button:hover,
+.staff-app .staff-button.primary:hover,
+.staff-app .supervisor-button.primary:hover,
+.staff-app .owner-cash-action:hover,
+.staff-app .profile-security-save:hover,
+.staff-app .business-settings-save:hover {
+  background: #115e59;
+}
+
+.staff-app .business-button.secondary,
+.staff-app .staff-button.secondary,
+.staff-app .supervisor-button.secondary {
+  border-color: #cbd5e1;
+  background: #fff;
+  color: #334155;
+}
+
+.staff-app .business-table th,
+.staff-app .supervisor-table th,
+.staff-app .owner-table th,
+.staff-app table th {
+  border-bottom-color: #ccfbf1;
+  background: #f0fdfa;
+  color: #115e59;
+}
+
+.staff-app .business-table tr:hover,
+.staff-app .supervisor-table tr:hover,
+.staff-app .owner-table tr:hover,
+.staff-app table tbody tr:hover {
+  background: #f8fafc;
+}
+
+.staff-app input:focus,
+.staff-app select:focus,
+.staff-app textarea:focus {
+  border-color: #14b8a6;
+  outline: 2px solid rgb(20 184 166 / 16%);
 }
 
 @media (prefers-reduced-motion: reduce) {
