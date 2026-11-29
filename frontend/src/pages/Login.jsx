@@ -151,21 +151,7 @@ const Login = () => {
       {/* Top bar: small logo left, small link right */}
       <header style={topbarStyle}>
         <div style={logoSmallStyle}>
-          <div style={{
-            width: 34,
-            height: 34,
-            borderRadius: 8,
-            background: '#111827',
-            color: '#fff',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontWeight: 800,
-            fontSize: 14
-          }}>
-            BH
-          </div>
-          <div style={{ fontSize: 14 }}>Bocor Halus</div>
+          <img src="/bocor-halus-mark.png" alt="" style={{ width: 82, height: 82, objectFit: 'contain' }} />
         </div>
 
         <div style={{ fontSize: 13, color: '#6b7280' }}>
@@ -178,20 +164,7 @@ const Login = () => {
           {/* Card */}
           <div style={cardStyle} role="region" aria-labelledby="login-title">
             <div style={{ display: 'flex', justifyContent: 'center' }}>
-              <div style={{
-                width: 46,
-                height: 46,
-                borderRadius: 10,
-                background: '#eef2ff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#4f46e5',
-                fontWeight: 700,
-                marginBottom: 12
-              }}>
-                BH
-              </div>
+              <img src="/bocor-halus-mark.png" alt="" style={{ width: 118, height: 118, objectFit: 'contain', marginBottom: 12 }} />
             </div>
 
             <h2 id="login-title" style={titleStyle}>Selamat Datang Kembali</h2>

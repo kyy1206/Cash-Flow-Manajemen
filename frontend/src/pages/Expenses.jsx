@@ -45,8 +45,7 @@ const Sidebar = ({ user, onLogout, loadingLogout, onSelectEntry }) => {
   return (
     <aside className="expense-sidebar">
       <Link to="/dashboard" className="expense-brand">
-        <span className="expense-brand-mark">BH</span>
-        <span><strong>Bocor Halus</strong><small>PERSONAL FINANCE</small></span>
+        <img className="expense-brand-mark" src="/bocor-halus-mark.png" alt="" />
       </Link>
       <Link to="/dashboard" className="expense-nav-link"><span>⌂</span> Dashboard</Link>
       <button

@@ -91,18 +91,16 @@ const LandingPage = () => {
     <div className="landing-page">
       <header className="landing-header">
         <Link to="/" className="landing-brand" aria-label="Bocor Halus, beranda">
-          <span className="landing-brand-mark" aria-hidden="true">BH</span>
-          <span><strong>Bocor Halus</strong><small>KEUANGAN USAHA</small></span>
+          <img className="landing-brand-mark" src="/bocor-halus-mark.png" alt="" />
         </Link>
         <nav className="landing-navigation" aria-label="Navigasi landing page">
-          <a href="#ikhtisar">Ikhtisar</a>
           <a href="#fitur">Fitur</a>
           <a href="#peran">Peran</a>
           <a href="#prinsip">Prinsip</a>
         </nav>
         <div className="landing-header-actions">
           <Link to="/login" className="landing-login-link">Masuk</Link>
-          <Link to="/register" className="landing-header-cta">Mulai <span aria-hidden="true">↗</span></Link>
+          <Link to="/register" className="landing-header-cta">Mulai</Link>
         </div>
       </header>
 
@@ -115,8 +113,8 @@ const LandingPage = () => {
             <h1 id="landing-title">Rapi dalam pencatatan.<br /><span>Jelas dalam pengawasan.</span></h1>
             <p>Catat arus kas, tinjau pengeluaran, dan pantau anggaran dalam satu ruang kerja dengan batas akses yang mengikuti peran.</p>
             <div className="landing-hero-actions">
-              <Link to="/register" className="landing-button primary">Mulai setup Owner <span aria-hidden="true">↗</span></Link>
-              <a href="#fitur" className="landing-button quiet">Jelajahi fitur <span aria-hidden="true">↓</span></a>
+              <Link to="/register" className="landing-button primary">Mulai setup Owner</Link>
+              <a href="#fitur" className="landing-button quiet">Jelajahi fitur</a>
             </div>
             <div className="landing-trust-line" aria-label="Fokus produk">
               <span>01</span> Pencatatan <b>·</b> <span>02</span> Persetujuan <b>·</b> <span>03</span> Pengawasan
@@ -155,7 +153,7 @@ const LandingPage = () => {
                       <div className="landing-preview-transaction-list">
                         {sampleTransactions.map((transaction) => (
                           <div className="landing-preview-transaction" key={transaction.time}>
-                            <i className={transaction.type} aria-hidden="true">{transaction.type === 'income' ? '↗' : '↙'}</i>
+                            <i className={transaction.type} aria-hidden="true" />
                             <span><b>{transaction.name}</b><small>{transaction.time} · {transaction.category}</small></span>
                             <strong className={transaction.type}>{transaction.amount}</strong>
                           </div>
@@ -175,7 +173,7 @@ const LandingPage = () => {
               <div className="landing-preview-caption"><span>PRATINJAU DASHBOARD</span><span>SELURUH ANGKA BERSIFAT ILUSTRATIF</span></div>
             </div>
           </div>
-          <div className="landing-hero-foot"><span>KEUANGAN OPERASIONAL</span><span>Satu usaha · Data terstruktur · Akses sesuai peran</span><a href="#fitur" aria-label="Gulir ke fitur">↓</a></div>
+          <div className="landing-hero-foot"><span>KEUANGAN OPERASIONAL</span><span>Satu usaha · Data terstruktur · Akses sesuai peran</span><a href="#fitur" aria-label="Gulir ke fitur">Lihat fitur</a></div>
         </section>
 
         <section className="landing-intro" id="fitur">
@@ -223,9 +221,9 @@ const LandingPage = () => {
           <div className="landing-workflow-content">
             <div data-reveal><h2>Alurnya sederhana.<br />Batasnya tetap jelas.</h2><p>Setiap perubahan saldo berasal dari transaksi yang sudah diposting.</p></div>
             <div className="landing-workflow-list">
-              <article data-reveal><span>01</span><div><strong>Catat dengan konteks</strong><p>Pilih kategori dan sumber dana; Staff melampirkan bukti untuk pemeriksaan.</p></div><i aria-hidden="true">↗</i></article>
-              <article data-reveal><span>02</span><div><strong>Tinjau sesuai peran</strong><p>Supervisor memeriksa catatan Staff. Pengeluaran Supervisor berisiko menunggu Owner.</p></div><i aria-hidden="true">↗</i></article>
-              <article data-reveal><span>03</span><div><strong>Pantau hasilnya</strong><p>Saldo, laporan, dan realisasi anggaran mengikuti transaksi yang telah diposting.</p></div><i aria-hidden="true">↗</i></article>
+              <article data-reveal><span>01</span><div><strong>Catat dengan konteks</strong><p>Pilih kategori dan sumber dana; Staff melampirkan bukti untuk pemeriksaan.</p></div></article>
+              <article data-reveal><span>02</span><div><strong>Tinjau sesuai peran</strong><p>Supervisor memeriksa catatan Staff. Pengeluaran Supervisor berisiko menunggu Owner.</p></div></article>
+              <article data-reveal><span>03</span><div><strong>Pantau hasilnya</strong><p>Saldo, laporan, dan realisasi anggaran mengikuti transaksi yang telah diposting.</p></div></article>
             </div>
           </div>
         </section>
@@ -235,7 +233,7 @@ const LandingPage = () => {
             <span className="landing-eyebrow"><i aria-hidden="true" /> DATA DAN AKSES</span>
             <h2>Terhubung untuk usaha.<br /><span>Terbatas untuk setiap peran.</span></h2>
             <p>Bocor Halus berfokus pada satu usaha per instalasi. Owner dan Supervisor memantau data usaha, sedangkan Staff dibatasi pada catatan transaksinya sendiri.</p>
-            <Link to="/register" className="landing-text-link">Siapkan Owner pertama <span aria-hidden="true">↗</span></Link>
+            <Link to="/register" className="landing-text-link">Siapkan Owner pertama</Link>
           </div>
           <div className="landing-principle-cards" data-reveal>
             <article><span className="landing-principle-icon">⌑</span><div><strong>Perubahan dapat ditelusuri</strong><p>Transaksi posted tidak diedit atau dihapus; koreksi Owner dibuat sebagai reversal.</p></div><span className="landing-principle-mark">01</span></article>
@@ -251,7 +249,7 @@ const LandingPage = () => {
             <h2>Bangun kebiasaan kas<br />yang lebih tertib.</h2>
             <p>Siapkan Owner pertama, lalu kelola pencatatan keuangan dengan akses yang jelas untuk tim Anda.</p>
             <div className="landing-hero-actions">
-              <Link to="/register" className="landing-button primary">Daftarkan Owner <span aria-hidden="true">↗</span></Link>
+              <Link to="/register" className="landing-button primary">Daftarkan Owner</Link>
               <Link to="/login" className="landing-button glass">Sudah punya akun? Masuk</Link>
             </div>
           </div>
@@ -260,11 +258,10 @@ const LandingPage = () => {
 
       <footer className="landing-footer">
         <Link to="/" className="landing-brand" aria-label="Bocor Halus, beranda">
-          <span className="landing-brand-mark" aria-hidden="true">BH</span>
-          <span><strong>Bocor Halus</strong><small>KEUANGAN USAHA</small></span>
+          <img className="landing-brand-mark" src="/bocor-halus-mark.png" alt="" />
         </Link>
         <span>Portal keuangan operasional usaha.</span>
-        <div><a href="#prinsip">Prinsip akses</a><Link to="/login">Masuk akun <span aria-hidden="true">↗</span></Link></div>
+        <div><a href="#prinsip">Prinsip akses</a><Link to="/login">Masuk akun</Link></div>
       </footer>
     </div>
   );

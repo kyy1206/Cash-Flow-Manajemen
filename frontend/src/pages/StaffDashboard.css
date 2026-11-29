@@ -36,15 +36,10 @@
 }
 
 .staff-brand-mark {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  place-items: center;
-  border-radius: 9px;
-  background: var(--staff-teal-dark);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 800;
+  width: 118px;
+  height: 118px;
+  flex: 0 0 118px;
+  object-fit: contain;
 }
 
 .staff-brand strong,
@@ -221,14 +216,15 @@
 }
 
 .staff-account button {
-  width: 30px;
+  min-width: 44px;
   height: 30px;
+  padding: 0 6px;
   border: 0;
   border-radius: 5px;
   background: transparent;
   color: #64748b;
   cursor: pointer;
-  font-size: 16px;
+  font-size: 9px;
 }
 
 .staff-account button:hover {
@@ -323,13 +319,13 @@
 .staff-notification-button {
   position: relative;
   display: grid;
-  width: 32px;
-  height: 32px;
-  place-items: center;
+  min-height: 32px;
+  align-items: center;
+  padding: 0 9px;
   border: 1px solid var(--staff-line);
-  border-radius: 50%;
+  border-radius: 5px;
   color: #475569;
-  font-size: 15px;
+  font-size: 9px;
   text-decoration: none;
 }
 

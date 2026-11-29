@@ -34,8 +34,7 @@ const Sidebar = ({ user }) => {
   return (
     <aside className="dashboard-sidebar">
       <Link to="/dashboard" className="dashboard-brand">
-        <span className="dashboard-brand-mark">BH</span>
-        <span><strong>Bocor Halus</strong><small>PERSONAL FINANCE</small></span>
+        <img className="dashboard-brand-mark" src="/bocor-halus-mark.png" alt="" />
       </Link>
       <nav className="dashboard-nav">
         <Link to="/dashboard" className="dashboard-nav-link active" aria-current="page"><span>⌂</span> Dashboard</Link>

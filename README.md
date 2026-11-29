@@ -1,13 +1,16 @@
 # Bocor Halus
 
-Bocor Halus adalah aplikasi web progresif (PWA) untuk mencatat dan memantau keuangan satu usaha/UMKM. Aplikasi menyediakan buku transaksi, saldo kas dan rekening, kontrol pengajuan pengeluaran, rekonsiliasi, utang-piutang, anggaran, laporan, serta pengelolaan akses berdasarkan role.
+Bocor Halus adalah aplikasi web progresif (PWA) untuk mencatat dan memantau keuangan usaha/UMKM. Aplikasi menyediakan buku transaksi, saldo kas dan rekening, kontrol pengajuan pengeluaran, rekonsiliasi, utang-piutang, anggaran, laporan, serta pengelolaan akses berdasarkan role.
 
-> **Cakupan:** satu usaha per instalasi. Aplikasi ini bukan POS/kasir: tidak mengelola pesanan, katalog produk, pencetakan struk, atau stok barang. Pemasukan penjualan dicatat sebagai transaksi keuangan aktual. Owner dan Supervisor dapat memantau data usaha; Staff melihat transaksi dan laporan aktivitas yang dicatatnya sendiri. Kas/rekening merupakan sumber dana usaha bersama.
+> **Cakupan:** satu deployment dapat melayani beberapa usaha dengan data yang terpisah. Aplikasi ini bukan POS/kasir: tidak mengelola pesanan, katalog produk, pencetakan struk, atau stok barang. Pemasukan penjualan dicatat sebagai transaksi keuangan aktual. Owner dan Supervisor dapat memantau data usaha; Staff melihat transaksi dan laporan aktivitas yang dicatatnya sendiri. Kas/rekening merupakan sumber dana usaha bersama.
+
+Lihat [Laporan Fungsi dan Relasi Role](./LAPORAN-FUNGSI-DAN-RELASI-ROLE.md) untuk uraian peran, batas kewenangan, alur kerja nyata, pemisahan data, dan catatan kondisi implementasi.
 
 ## Daftar isi
 
 - [Fitur](#fitur)
 - [Role dan hak akses](#role-dan-hak-akses)
+- [Laporan Fungsi dan Relasi Role](./LAPORAN-FUNGSI-DAN-RELASI-ROLE.md)
 - [Alur bisnis penting](#alur-bisnis-penting)
 - [Teknologi](#teknologi)
 - [Struktur proyek](#struktur-proyek)
@@ -70,7 +73,7 @@ Alur status pengajuan Staff: `pending` → `approved`, `rejected`, atau `needs_r
 
 ## Alur bisnis penting
 
-1. **Setup pertama:** buat Owner dan usaha satu kali melalui halaman `/setup`. Sistem membuat kas tunai dengan saldo awal nol dan empat kategori awal (Penjualan, Pemasukan Lain, Bahan Baku, Operasional). Setelah setup, pembuatan akun Supervisor/Staff dilakukan oleh Owner.
+1. **Setup Owner:** halaman `/setup` membuat akun Owner dan usaha baru. Sistem membuat kas tunai dengan saldo awal nol dan empat kategori awal (Penjualan, Pemasukan Lain, Bahan Baku, Operasional). Endpoint setup saat ini dapat dipakai untuk membuat lebih dari satu usaha; pembuatan akun Supervisor/Staff untuk suatu usaha dilakukan oleh Owner terkait.
 2. **Operasi harian:** transaksi usaha tercatat dalam satu buku. Owner/Supervisor dapat memantau seluruh transaksi, sedangkan Staff hanya melihat transaksi yang dicatatnya. Saldo kas/rekening bersama berasal dari saldo awal ditambah pemasukan, dikurangi pengeluaran, dan disesuaikan transfer internal; transfer tidak dihitung sebagai pemasukan/pengeluaran.
 3. **OCR struk:** backend meneruskan file ke OCR.Space dan mengembalikan usulan merchant, nominal, tanggal, metode pembayaran, serta deskripsi. OCR tidak membuat transaksi dengan sendirinya.
 4. **Koreksi transaksi:** transaksi yang sudah diposting tidak dapat diedit atau dihapus. Owner membalik transaksi dengan alasan yang tercatat, bukan menghapus riwayat keuangan secara diam-diam.
@@ -90,7 +93,7 @@ Alur status pengajuan Staff: `pending` → `approved`, `rejected`, atau `needs_r
 ├── backend/       # Laravel REST API, migrasi, model, dan feature tests
 ├── frontend/      # React SPA, halaman, dan aset PWA
 ├── README.md      # Dokumentasi utama aplikasi
-└── DOKUMENTASI-ANALISIS-SISTEM-BOCOR-HALUS.md
+└── LAPORAN-FUNGSI-DAN-RELASI-ROLE.md
 ```
 
 ## Menjalankan secara lokal
@@ -138,7 +141,7 @@ VITE_API_URL=http://localhost:8000/api
 
 ### 3. Buat Owner pertama
 
-Buka `/setup` pada alamat frontend dan isi nama, email, nama usaha, serta password (minimal 8 karakter). Setup hanya dapat dilakukan sekali pada satu database. Setelah Owner dibuat, akun berikutnya dibuat oleh Owner dari halaman **Pengguna** dengan role Staff atau Supervisor; pendaftaran publik tidak tersedia.
+Buka `/setup` (atau `/register`) pada alamat frontend dan isi nama, email, nama usaha, serta password (minimal 8 karakter) untuk membuat akun Owner dan usaha. Endpoint setup saat ini dapat diakses publik dan dibatasi rate limit; setiap pendaftaran Owner membuat usaha baru yang terpisah. Untuk menambahkan anggota tim ke usaha yang sudah ada, Owner membuat akun Supervisor/Staff dari halaman **Pengguna**.
 
 ## Konfigurasi
 
@@ -160,7 +163,7 @@ Endpoint OCR menerima berkas maksimal 10 MB dalam format JPG/JPEG, PNG, WEBP, at
 
 | URL | Fungsi | Akses |
 |---|---|---|
-| `/setup` | Setup Owner pertama | Sebelum Owner tersedia |
+| `/setup`, `/register` | Membuat akun Owner dan usaha baru | Publik; endpoint setup dibatasi rate limit |
 | `/login` | Login | Publik |
 | `/dashboard` | Ringkasan keuangan per bulan | Semua role |
 | `/transactions` | Catat transaksi; lihat transaksi usaha oleh Owner/Supervisor dan transaksi sendiri oleh Staff; OCR untuk Staff | Semua role |
@@ -177,9 +180,9 @@ Endpoint OCR menerima berkas maksimal 10 MB dalam format JPG/JPEG, PNG, WEBP, at
 | `/audit` | Riwayat aktivitas | Owner |
 | `/notifications` | Riwayat notifikasi; Supervisor dapat memfilter approval dan rekonsiliasi serta melihat antrean review aktif | Semua role |
 | `/profile` | Profil dan password akun | Semua role |
-| `/subscriptions` | Pengelolaan subscription | Semua role; halaman tersedia sebagai modul terpisah |
+| `/subscriptions` | Pengelolaan catatan subscription pribadi per akun; bukan bagian dari menu role | Semua role terautentikasi; modul terpisah |
 
-`/register` mengarah ke `/setup`. Rute lama `/expenses`, `/expenses/manual`, dan `/expenses/ocr` diarahkan ke `/transactions`.
+`/setup` mengarah ke formulir `/register`. Rute lama `/expenses`, `/expenses/manual`, dan `/expenses/ocr` diarahkan ke `/transactions`.
 
 ## Ringkasan API
 
@@ -243,5 +246,5 @@ npm run build
 - Hasil OCR bersifat perkiraan; pengguna harus memeriksa nominal, tanggal, merchant, metode pembayaran, dan kategori sebelum menyimpan transaksi.
 - PWA hanya menyimpan shell dan aset frontend. Permintaan API, transaksi, dan data akun tidak tersedia saat offline.
 - Berkas bukti pengajuan disimpan pada disk privat backend dan hanya dapat diunduh oleh pembuatnya, Owner, atau Supervisor.
-- Pencatatan pembayaran utang/piutang secara penuh tersedia melalui antarmuka saat ini; endpoint backend menerima nominal pembayaran hingga sisa utang/piutang sehingga mendukung pembayaran bertahap melalui API.
+- Pencatatan pembayaran utang/piutang tersedia sesuai role; pembayaran bertahap didukung oleh API.
 - Role untuk operasi sensitif tetap ditegakkan oleh backend; pembatasan tampilan frontend bukan pengganti otorisasi API.

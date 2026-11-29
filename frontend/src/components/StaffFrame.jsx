@@ -46,27 +46,22 @@ const StaffFrame = ({ active, unreadCount = 0, onLogout, children }) => {
     <div className="staff-app">
       <aside className="staff-sidebar">
         <Link to="/dashboard" className="staff-brand">
-          <span className="staff-brand-mark">BH</span>
-          <span>
-            <strong>Bocor Halus</strong>
-            <small>PORTAL OPERASIONAL STAF</small>
-          </span>
+          <img className="staff-brand-mark" src="/bocor-halus-mark.png" alt="" />
         </Link>
         <div className="staff-business-chip">
-          <i /> Operasional kasir aktif
+          Operasional kasir aktif
         </div>
         <nav className="staff-navigation" aria-label="Navigasi staf operasional">
           {navigation.map((group) => (
             <div className="staff-nav-group" key={group.section}>
               <span className="staff-nav-heading">{group.section}</span>
-              {group.links.map(([path, icon, label]) => (
+              {group.links.map(([path, , label]) => (
                 <Link
                   key={path}
                   to={path}
                   className={`staff-nav-link ${active === path.slice(1) ? 'active' : ''}`}
                   aria-current={active === path.slice(1) ? 'page' : undefined}
                 >
-                  <span aria-hidden="true">{icon}</span>
                   {label}
                   {path === '/notifications' && unreadCount > 0 && <b>{unreadCount}</b>}
                 </Link>
@@ -80,13 +75,12 @@ const StaffFrame = ({ active, unreadCount = 0, onLogout, children }) => {
           <span>Catat transaksi harian, ajukan biaya, dan bukukan realisasi setelah disetujui.</span>
         </div>
         <div className="staff-account">
-          <span className="staff-avatar">{user?.name?.[0] ?? 'S'}</span>
           <span>
             <strong>{user?.name}</strong>
             <small>Staf Operasional</small>
           </span>
           <button type="button" title="Keluar" aria-label="Keluar" onClick={handleLogout}>
-            ↪
+            Keluar
           </button>
         </div>
       </aside>
@@ -99,23 +93,22 @@ const StaffFrame = ({ active, unreadCount = 0, onLogout, children }) => {
           </div>
           <div className="staff-topbar-actions">
             <span className="staff-online">
-              <i /> Operator aktif
+              Operator aktif
             </span>
             <Link to="/transactions" className="staff-action-link primary">
-              ＋ Catat Penjualan / Kas
+              Catat Penjualan / Kas
             </Link>
             <Link to="/requests" className="staff-action-link secondary">
-              ＋ Ajukan Biaya
+              Ajukan Biaya
             </Link>
             <Link
               to="/notifications"
               className="staff-notification-button"
               aria-label={`Notifikasi, ${unreadCount} belum dibaca`}
             >
-              ♧{unreadCount > 0 && <b>{unreadCount}</b>}
+              <span>Notifikasi</span>{unreadCount > 0 && <b>{unreadCount}</b>}
             </Link>
             <span className="staff-profile">
-              <i>{user?.name?.[0] ?? 'S'}</i>
               <span>
                 <strong>{user?.name}</strong>
                 <small>Staf Kasir / Lapangan</small>

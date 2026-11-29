@@ -30,7 +30,13 @@
   text-decoration: none;
 }
 
-.dashboard-brand-mark,
+.dashboard-brand-mark {
+  flex: 0 0 118px;
+  width: 118px;
+  height: 118px;
+  object-fit: contain;
+}
+
 .dashboard-avatar {
   display: grid;
   flex: 0 0 34px;

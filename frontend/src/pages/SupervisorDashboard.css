@@ -34,15 +34,10 @@
 }
 
 .supervisor-brand-mark {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  place-items: center;
-  border-radius: 9px;
-  background: #153f9e;
-  color: #fff;
-  font-size: 11px;
-  font-weight: 800;
+  width: 118px;
+  height: 118px;
+  flex: 0 0 118px;
+  object-fit: contain;
 }
 
 .supervisor-brand strong,
@@ -118,7 +113,7 @@
 .supervisor-account > span:nth-child(2) { min-width: 0; flex: 1; }
 .supervisor-account strong { overflow: hidden; color: #35425a; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .supervisor-account small { color: #8490a3; font-size: 9px; }
-.supervisor-account button { width: 28px; height: 28px; border: 0; border-radius: 5px; background: transparent; color: #68768c; cursor: pointer; font-size: 16px; }
+.supervisor-account button { min-width: 44px; height: 28px; padding: 0 6px; border: 0; border-radius: 5px; background: transparent; color: #68768c; cursor: pointer; font-size: 9px; }
 .supervisor-account button:hover { background: #f0f3f8; }
 
 .supervisor-main { min-width: 0; flex: 1; }
@@ -130,7 +125,7 @@
 .supervisor-online i { width: 6px; height: 6px; }
 .supervisor-action-link { padding: 8px 10px; border-radius: 5px; background: var(--supervisor-blue); color: #fff; font-size: 9px; font-weight: 700; text-decoration: none; white-space: nowrap; }
 .supervisor-action-link:hover, .supervisor-button.primary:hover { background: var(--supervisor-blue-dark); }
-.supervisor-notification-button { position: relative; display: grid; width: 31px; height: 31px; place-items: center; border: 1px solid var(--supervisor-line); border-radius: 50%; color: #4c5a72; font-size: 15px; text-decoration: none; }
+.supervisor-notification-button { position: relative; display: grid; min-height: 31px; align-items: center; padding: 0 9px; border: 1px solid var(--supervisor-line); border-radius: 5px; color: #4c5a72; font-size: 9px; text-decoration: none; }
 .supervisor-notification-button b { position: absolute; top: -4px; right: -4px; display: grid; width: 14px; height: 14px; place-items: center; border: 2px solid #fff; border-radius: 50%; background: #dc4a4a; color: #fff; font-size: 7px; }
 .supervisor-profile { display: flex; align-items: center; gap: 7px; padding-left: 4px; }
 .supervisor-profile strong, .supervisor-profile small { display: block; }

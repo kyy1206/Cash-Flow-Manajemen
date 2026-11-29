@@ -102,22 +102,21 @@ const SupervisorFrame = ({ active, unreadCount = 0, onLogout, children }) => {
       <div className={chromeScopeClass}>
         <aside className="supervisor-sidebar">
           <Link to="/dashboard" className="supervisor-brand">
-            <span className="supervisor-brand-mark">BH</span>
-            <span><strong>Bocor Halus</strong><small>{portalLabel}</small></span>
+            <img className="supervisor-brand-mark" src="/bocor-halus-mark.png" alt="" />
           </Link>
-          <div className="supervisor-business-chip"><i /><span>{businessName}</span></div>
+          <div className="supervisor-business-chip"><span>{businessName}</span></div>
           <nav className="supervisor-navigation" aria-label={`Navigasi ${roleLabel.toLowerCase()}`}>
             {navigation.map((group) => (
               <div className="supervisor-nav-group" key={group.section}>
                 <span className="supervisor-nav-heading">{group.section}</span>
-                {group.links.map(([path, icon, label]) => (
+                {group.links.map(([path, , label]) => (
                   <Link
                     key={path}
                     to={path}
                     className={`supervisor-nav-link ${active === path.slice(1) ? 'active' : ''}`}
                     aria-current={active === path.slice(1) ? 'page' : undefined}
                   >
-                    <span aria-hidden="true">{icon}</span>{label}
+                    {label}
                     {path === '/notifications' && unreadCount > 0 && <b>{unreadCount}</b>}
                   </Link>
                 ))}
@@ -133,9 +132,8 @@ const SupervisorFrame = ({ active, unreadCount = 0, onLogout, children }) => {
                 : 'Catat aktivitas dan pantau pengajuan keuangan.'}</span>
           </div>
           <div className="supervisor-account">
-            <span className="supervisor-avatar">{user?.name?.[0] ?? 'S'}</span>
             <span><strong>{user?.name}</strong><small>{roleLabel}</small></span>
-            <button type="button" title="Keluar" aria-label="Keluar" onClick={handleLogout}>↪</button>
+            <button type="button" title="Keluar" aria-label="Keluar" onClick={handleLogout}>Keluar</button>
           </div>
         </aside>
       </div>
@@ -144,10 +142,8 @@ const SupervisorFrame = ({ active, unreadCount = 0, onLogout, children }) => {
         <div className={chromeScopeClass}>
           <header className="supervisor-topbar">
             <div className="owner-topbar-business" title={businessName}>
-              <span className="owner-topbar-business-icon" aria-hidden="true">▤</span>
               <strong>{businessName}</strong>
-              <span className="owner-topbar-divider" aria-hidden="true">•</span>
-              <span className="owner-topbar-session"><i />{role === 'supervisor' ? 'Pengawasan aktif' : 'Sesi aktif'}</span>
+              <span className="owner-topbar-session">{role === 'supervisor' ? 'Pengawasan aktif' : 'Sesi aktif'}</span>
             </div>
             <div className="supervisor-topbar-actions owner-topbar-actions">
               <Link
@@ -155,16 +151,13 @@ const SupervisorFrame = ({ active, unreadCount = 0, onLogout, children }) => {
                 state={role === 'owner' ? { openReconciliationForm: true } : undefined}
                 className="supervisor-action-link owner-cash-action"
               >
-                <span aria-hidden="true">{role === 'supervisor' ? '↗' : '＋'}</span>
                 {role === 'owner' ? 'Rekonsiliasi Kas' : actionLabel}
               </Link>
               <Link to="/notifications" className="supervisor-notification-button" aria-label={`Notifikasi, ${unreadCount} belum dibaca`}>
-                <span aria-hidden="true">♧</span>{unreadCount > 0 && <b>{unreadCount}</b>}
+                <span>Notifikasi</span>{unreadCount > 0 && <b>{unreadCount}</b>}
               </Link>
               <Link to="/profile" className="owner-profile-link" aria-label="Buka profil dan keamanan">
-                <i>{user?.name?.[0] ?? (role === 'owner' ? 'O' : 'S')}</i>
                 <span><strong>{user?.name}</strong><small>{roleLabel}{role === 'supervisor' ? ' / Approver' : ''}</small></span>
-                <span className="owner-profile-arrow" aria-hidden="true">↗</span>
               </Link>
             </div>
           </header>
