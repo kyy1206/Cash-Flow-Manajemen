@@ -107,9 +107,9 @@ class TransactionController extends Controller
             'income_count' => (clone $summaryQuery)->where('transaction_type', 'income')->count(),
             'expense_count' => (clone $summaryQuery)->where('transaction_type', 'expense')->count(),
             'transfer_count' => (clone $summaryQuery)->where('transaction_type', 'transfer')->count(),
-            'income_total' => (clone $summaryQuery)->where('transaction_type', 'income')->sum('amount'),
-            'expense_total' => (clone $summaryQuery)->where('transaction_type', 'expense')->sum('amount'),
-            'transfer_total' => (clone $summaryQuery)->where('transaction_type', 'transfer')->sum('amount'),
+            'income_total' => (float) (clone $summaryQuery)->where('transaction_type', 'income')->sum('amount'),
+            'expense_total' => (float) (clone $summaryQuery)->where('transaction_type', 'expense')->sum('amount'),
+            'transfer_total' => (float) (clone $summaryQuery)->where('transaction_type', 'transfer')->sum('amount'),
             'attention_count' => (clone $summaryQuery)->where(function (Builder $query): void {
                 $query->whereNotNull('reversal_of_id')->orWhereHas('reversal');
             })->count(),

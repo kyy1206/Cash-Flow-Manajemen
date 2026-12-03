@@ -1,0 +1,11 @@
+.env
+.env.*
+vendor
+.git
+database/*.sqlite*
+storage/app/private/**
+storage/app/public/**
+storage/framework/cache/**
+storage/framework/sessions/**
+storage/framework/views/**
+storage/logs/**

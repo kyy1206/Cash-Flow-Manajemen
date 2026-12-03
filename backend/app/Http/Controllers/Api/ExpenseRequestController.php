@@ -69,17 +69,17 @@ class ExpenseRequestController extends Controller
 
         $summary = [
             'total_count' => (clone $baseQuery)->count(),
-            'total_amount' => (clone $baseQuery)->sum('amount'),
+            'total_amount' => (float) (clone $baseQuery)->sum('amount'),
             'pending_count' => (clone $baseQuery)->where('status', 'pending')->count(),
-            'pending_amount' => (clone $baseQuery)->where('status', 'pending')->sum('amount'),
+            'pending_amount' => (float) (clone $baseQuery)->where('status', 'pending')->sum('amount'),
             'approved_count' => (clone $baseQuery)->where('status', 'approved')->count(),
-            'approved_amount' => (clone $baseQuery)->where('status', 'approved')->sum('amount'),
+            'approved_amount' => (float) (clone $baseQuery)->where('status', 'approved')->sum('amount'),
             'needs_revision_count' => (clone $baseQuery)->where('status', 'needs_revision')->count(),
-            'needs_revision_amount' => (clone $baseQuery)->where('status', 'needs_revision')->sum('amount'),
+            'needs_revision_amount' => (float) (clone $baseQuery)->where('status', 'needs_revision')->sum('amount'),
             'rejected_count' => (clone $baseQuery)->where('status', 'rejected')->count(),
-            'rejected_amount' => (clone $baseQuery)->where('status', 'rejected')->sum('amount'),
+            'rejected_amount' => (float) (clone $baseQuery)->where('status', 'rejected')->sum('amount'),
             'paid_count' => (clone $baseQuery)->where('status', 'paid')->count(),
-            'paid_amount' => (clone $baseQuery)->where('status', 'paid')->sum('amount'),
+            'paid_amount' => (float) (clone $baseQuery)->where('status', 'paid')->sum('amount'),
         ];
 
         $requests = (clone $baseQuery)

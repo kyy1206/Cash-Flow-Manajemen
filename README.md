@@ -16,6 +16,7 @@ Lihat [Laporan Fungsi dan Relasi Role](./LAPORAN-FUNGSI-DAN-RELASI-ROLE.md) untu
 - [Struktur proyek](#struktur-proyek)
 - [Menjalankan secara lokal](#menjalankan-secara-lokal)
 - [Konfigurasi](#konfigurasi)
+- [Docker untuk Azure](#docker-untuk-azure)
 - [Halaman aplikasi](#halaman-aplikasi)
 - [Ringkasan API](#ringkasan-api)
 - [Data utama](#data-utama)
@@ -83,7 +84,7 @@ Alur status pengajuan Staff: `pending` → `approved`, `rejected`, atau `needs_r
 
 - **Frontend:** React 19, Vite 8, React Router 7, Axios.
 - **Backend:** PHP 8.3+, Laravel 13, Laravel Sanctum.
-- **Database:** SQLite pada konfigurasi contoh; Laravel juga dapat memakai driver database lain yang dikonfigurasi.
+- **Database:** MySQL 8.4.
 - **OCR struk:** OCR.Space API (opsional).
 
 ## Struktur proyek
@@ -98,7 +99,7 @@ Alur status pengajuan Staff: `pending` → `approved`, `rejected`, atau `needs_r
 
 ## Menjalankan secara lokal
 
-Pastikan PHP 8.3+, Composer, Node.js/npm, dan ekstensi PHP yang dibutuhkan Laravel serta SQLite tersedia.
+Pastikan PHP 8.3+, Composer, Node.js/npm, MySQL, dan ekstensi PHP yang dibutuhkan Laravel termasuk `pdo_mysql` tersedia.
 
 ### 1. Siapkan backend
 
@@ -113,13 +114,7 @@ php artisan migrate
 php artisan serve
 ```
 
-Jika file database SQLite belum ada, buat sebelum migrasi:
-
-```powershell
-New-Item -ItemType File database\database.sqlite
-```
-
-Perintah `Copy-Item` dan `New-Item` adalah perintah PowerShell. Jika `.env` sudah tersedia, jangan menimpanya; cukup pastikan konfigurasi database dan `APP_KEY` sudah benar.
+Pastikan MySQL aktif dan nilai `DB_DATABASE`, `DB_USERNAME`, serta `DB_PASSWORD` di `.env` cocok dengan database dan akun MySQL yang sudah dibuat. Jika `.env` sudah tersedia, jangan menimpanya; cukup pastikan konfigurasi database dan `APP_KEY` sudah benar.
 
 API berjalan secara default di `http://localhost:8000/api`.
 
@@ -145,20 +140,46 @@ Buka `/setup` (atau `/register`) pada alamat frontend dan isi nama, email, nama 
 
 ## Konfigurasi
 
-Konfigurasi backend berada di `backend/.env`; contoh awal memakai SQLite dan mail driver `log`.
+Konfigurasi backend berada di `backend/.env`; konfigurasi database memakai MySQL dan mail driver `log`.
 
 | Variabel | Kegunaan |
 |---|---|
 | `APP_URL` | URL backend Laravel |
 | `FRONTEND_URL` | Origin frontend yang diizinkan mengakses API; pisahkan beberapa origin dengan koma |
-| `DB_CONNECTION` | Driver database; nilai contoh `sqlite` |
-| `DB_DATABASE` | Lokasi database bila menggunakan SQLite atau nama database untuk driver terkait |
+| `DB_CONNECTION` | Driver database; gunakan `mysql` |
+| `DB_HOST`, `DB_PORT` | Host dan port MySQL |
+| `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | Database dan kredensial MySQL; jangan commit password |
 | `RECEIPT_OCR_API_KEY` | Kunci OCR.Space (opsional; tetap di backend, jangan masukkan ke frontend) |
 | `RECEIPT_OCR_LANGUAGE` | Bahasa OCR; default `auto` |
 | `RECEIPT_OCR_ENGINE` | Engine OCR.Space; default `2` |
 | `VITE_API_URL` | URL dasar API frontend; development default `http://localhost:8000/api`, production wajib HTTPS atau `/api` bila API di-proxy pada origin yang sama |
 
 Endpoint OCR menerima berkas maksimal 10 MB dalam format JPG/JPEG, PNG, WEBP, atau PDF. Tanpa `RECEIPT_OCR_API_KEY`, input manual tetap tersedia tetapi OCR mengembalikan status layanan belum dikonfigurasi.
+
+## Docker untuk Azure
+
+Compose menjalankan MySQL 8.4, Laravel `artisan serve`, dan Vite development server. Ini hanya untuk demo/testing, bukan production. MySQL tidak dipublikasikan ke host; database dan file backend disimpan dalam named volumes.
+
+Pastikan Docker Engine dan Compose plugin sudah terpasang di VM. Dari root repository, salin `.env.docker.example` menjadi `.env.docker`, lalu isi:
+
+- `PUBLIC_URL`: `http://` diikuti IP publik VM, tanpa port atau garis miring di akhir.
+- `APP_KEY`: hasilkan dengan `printf 'base64:%s\n' "$(openssl rand -base64 32 | tr -d '\n')"`.
+- `DB_PASSWORD` dan `MYSQL_ROOT_PASSWORD`: dua password acak yang berbeda. Jangan commit `.env.docker`; file tersebut sudah diabaikan Git.
+
+Jalankan stack:
+
+```bash
+docker compose --env-file .env.docker up --build -d
+docker compose --env-file .env.docker logs -f backend frontend
+```
+
+Compose menunggu MySQL sehat, lalu menjalankan migrasi sebelum Laravel mulai. Buka `http://IP-PUBLIK-VM:5173`; API tersedia pada port `8000`. Di Azure Network Security Group, batasi inbound TCP `5173` dan `8000` ke IP klien yang diperlukan; jangan membuka port `3306`. Untuk menghentikan stack tanpa menghapus data:
+
+```bash
+docker compose --env-file .env.docker down
+```
+
+`APP_DEBUG=true` dan development server hanya sesuai untuk pengujian terbatas. Jangan jadikan konfigurasi ini deployment production publik.
 
 ## Persiapan deployment production
 
@@ -169,7 +190,7 @@ Frontend dan backend dapat di-host terpisah. Domain provider belum ditentukan di
 1. Arahkan domain API ke folder `backend/public` dan aktifkan HTTPS.
 2. Atur environment production, minimal `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://api.domain-anda`, dan `FRONTEND_URL=https://app.domain-anda`. `FRONTEND_URL` boleh berisi beberapa origin dipisahkan koma.
 3. Isi `APP_KEY` dengan key unik hasil `php artisan key:generate`; jangan commit `.env` atau membagikan key.
-4. Gunakan database production yang persisten. SQLite hanya aman jika hosting menjamin file database dan storage tidak terhapus saat deploy/restart.
+4. Gunakan database MySQL production yang persisten dan kredensial khusus dengan password kuat.
 5. Jalankan migrasi dengan `php artisan migrate --force`.
 
 ### Frontend dan PWA

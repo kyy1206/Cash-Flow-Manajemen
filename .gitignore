@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.docker.example
 
 # Dependencies
 /node_modules/
@@ -30,3 +31,4 @@ Thumbs.db
 **/.env
 **/.env.*
 !**/.env.example
+!**/.env.docker.example
