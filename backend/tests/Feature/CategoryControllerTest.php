@@ -65,6 +65,21 @@ class CategoryControllerTest extends TestCase
             ->assertJsonValidationErrors('name');
     }
 
+    public function test_category_names_can_be_reused_in_separate_businesses(): void
+    {
+        $firstOwner = User::factory()->create();
+        $secondOwner = User::factory()->create();
+        $firstOwner->categories()->create(['name' => 'Operasional']);
+        Sanctum::actingAs($secondOwner);
+
+        $this->postJson('/api/categories', [
+            'name' => 'Operasional',
+            'type' => 'expense',
+        ])->assertCreated();
+
+        $this->assertDatabaseCount('categories', 2);
+    }
+
     public function test_category_in_use_by_a_budget_cannot_be_deleted(): void
     {
         $user = User::factory()->create();
@@ -75,6 +90,50 @@ class CategoryControllerTest extends TestCase
             'total_budget' => 500000,
         ]);
         $plan->budgets()->create(['category_id' => $category->id, 'amount' => 200000]);
+        Sanctum::actingAs($user);
+
+        $this->deleteJson("/api/categories/{$category->id}")->assertStatus(409);
+
+        $this->assertDatabaseHas('categories', ['id' => $category->id]);
+    }
+
+    public function test_category_type_cannot_change_after_use_in_a_budget(): void
+    {
+        $user = User::factory()->create();
+        $category = $user->categories()->create(['name' => 'Operasional', 'type' => 'expense']);
+        $plan = $user->monthlyPlans()->create([
+            'month' => 10,
+            'year' => 2026,
+            'total_budget' => 500000,
+        ]);
+        $plan->budgets()->create(['category_id' => $category->id, 'amount' => 200000]);
+        Sanctum::actingAs($user);
+
+        $this->putJson("/api/categories/{$category->id}", [
+            'name' => $category->name,
+            'type' => 'income',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['type']);
+
+        $this->assertDatabaseHas('categories', ['id' => $category->id, 'type' => 'expense']);
+    }
+
+    public function test_category_cannot_be_deleted_while_an_expense_request_references_it(): void
+    {
+        $user = User::factory()->create();
+        $category = $user->categories()->create(['name' => 'Operasional', 'type' => 'expense']);
+        $wallet = $user->wallets()->create([
+            'name' => 'Kas',
+            'type' => 'cash',
+            'opening_balance' => 0,
+            'is_active' => true,
+        ]);
+        $user->expenseRequests()->create([
+            'category_id' => $category->id,
+            'wallet_id' => $wallet->id,
+            'amount' => 1000,
+            'purpose' => 'Pembelian perlengkapan.',
+            'status' => 'pending',
+        ]);
         Sanctum::actingAs($user);
 
         $this->deleteJson("/api/categories/{$category->id}")->assertStatus(409);

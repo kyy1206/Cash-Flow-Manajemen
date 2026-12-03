@@ -91,15 +91,21 @@ const SupervisorDebtMonitoring = ({
   const submitAction = async (event) => {
     event.preventDefault();
     if (!dialog) return;
+    const trimmedNote = note.trim();
+    if (trimmedNote.length < 5) {
+      setError('Catatan harus berisi minimal 5 karakter selain spasi.');
+      return;
+    }
+
     setSaving(true);
     setError('');
     try {
       if (dialog.action === 'escalation') {
-        await api.post(`/debts/${dialog.debt.id}/escalate`, { note: note.trim() });
+        await api.post(`/debts/${dialog.debt.id}/escalate`, { note: trimmedNote });
       } else {
         await api.post(`/debts/${dialog.debt.id}/supervisor-actions`, {
           action: dialog.action,
-          note: note.trim(),
+          note: trimmedNote,
         });
       }
       setNotice(dialog.action === 'escalation'

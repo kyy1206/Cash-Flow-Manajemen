@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
 import api from '../services/api';
+import PasswordRequirements from '../components/PasswordRequirements';
+import { isPasswordValid } from '../utils/passwordPolicy';
 import './UserManagement.css';
 
 const roles = {
@@ -66,10 +68,16 @@ const UserEditor = ({ account, saving, error, onClose, onSubmit }) => {
   const [email, setEmail] = useState(account?.email ?? '');
   const [role, setRole] = useState(account?.role ?? 'staff');
   const [password, setPassword] = useState('');
+  const [passwordPolicyError, setPasswordPolicyError] = useState('');
   const isNew = !account;
 
   const submit = (event) => {
     event.preventDefault();
+    if ((isNew || password) && !isPasswordValid(password)) {
+      setPasswordPolicyError('Password belum memenuhi semua ketentuan.');
+      return;
+    }
+    setPasswordPolicyError('');
     onSubmit({
       name: name.trim(),
       email: email.trim(),
@@ -119,13 +127,18 @@ const UserEditor = ({ account, saving, error, onClose, onSubmit }) => {
             <input
               type="password"
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                setPasswordPolicyError('');
+              }}
               minLength={8}
               autoComplete={isNew ? 'new-password' : 'new-password'}
               required={isNew}
-              placeholder={isNew ? 'Minimal 8 karakter' : 'Kosongkan jika tidak ingin mengganti'}
+              placeholder={isNew ? 'Isi password baru' : 'Kosongkan jika tidak ingin mengganti'}
             />
-            <small>{isNew ? 'Password minimal 8 karakter.' : 'Password yang diisi akan menggantikan password saat ini.'}</small>
+            {passwordPolicyError && <small className="users-password-policy-error" role="alert">{passwordPolicyError}</small>}
+            {(isNew || password) && <PasswordRequirements password={password} />}
+            {!isNew && !password && <small>Password yang diisi akan menggantikan password saat ini.</small>}
           </label>
           <footer className="users-modal-actions">
             <button type="button" className="users-button secondary" onClick={onClose} disabled={saving}>Batal</button>
@@ -529,7 +542,7 @@ const UserManagement = () => {
                   <span className="users-governance-badge neutral">AKUN</span>
                 </header>
                 <div className="users-protection-list">
-                  <div><b>01</b><span><strong>Password minimal 8 karakter</strong><small>Diperiksa ketika Owner membuat akun atau mengatur password baru.</small></span></div>
+                  <div><b>01</b><span><strong>Password minimal 8 karakter, huruf besar/kecil, angka, dan simbol</strong><small>Diperiksa ketika Owner membuat akun atau mengatur password baru.</small></span></div>
                   <div><b>02</b><span><strong>Akun nonaktif ditolak saat login</strong><small>Penonaktifan tidak mencabut token/sesi yang sudah terbit; sistem belum memiliki kontrol sesi aktif.</small></span></div>
                   <div><b>03</b><span><strong>Aktivitas perubahan akun dicatat</strong><small>Pembuatan dan perubahan akun masuk ke Audit Trail yang dapat dilihat Owner.</small></span></div>
                 </div>

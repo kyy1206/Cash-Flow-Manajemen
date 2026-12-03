@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import api from '../services/api';
 import InsightsLayout from '../components/InsightsLayout';
 import { useAuth } from '../context/useAuth';
+import { MAX_AMOUNT, MIN_POSITIVE_AMOUNT } from '../utils/financialValidation';
 import './Subscriptions.css';
 
 const initialForm = {
@@ -113,7 +114,7 @@ const SubscriptionForm = ({ subscription, saving, error, onClose, onSubmit }) =>
           </label>
           <label className="subscription-field">
             Nominal tagihan
-            <input name="amount" type="number" min="0.01" step="0.01" value={form.amount} onChange={changeField} required />
+            <input name="amount" type="number" min={MIN_POSITIVE_AMOUNT} max={MAX_AMOUNT} step="0.01" value={form.amount} onChange={changeField} required />
           </label>
           <label className="subscription-field">
             Siklus tagihan

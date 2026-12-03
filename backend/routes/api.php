@@ -25,7 +25,7 @@ Route::get('/setup/status', [AuthController::class, 'setupStatus']);
 Route::post('/setup/owner', [AuthController::class, 'setupOwner'])->middleware('throttle:5,1');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('/user', function (Request $request) {
         return $request->user();
     });

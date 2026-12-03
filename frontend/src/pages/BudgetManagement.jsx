@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
 import api from '../services/api';
 import { notifyFinancialDataChanged } from '../services/financialDataEvents';
+import { MAX_AMOUNT, MIN_POSITIVE_AMOUNT } from '../utils/financialValidation';
 import './BudgetManagement.css';
 
 const formatCurrency = (value = 0) => new Intl.NumberFormat('id-ID', {
@@ -98,7 +99,7 @@ const AllocationForm = ({ allocation, categories, saving, error, onCancel, onSub
         </label>
         <label className="finance-field">
           Alokasi nominal
-          <input type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required />
+          <input type="number" min={MIN_POSITIVE_AMOUNT} max={MAX_AMOUNT} step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required />
         </label>
         <div className="finance-modal-actions">
           <button type="button" className="finance-button secondary" onClick={onCancel} disabled={saving}>Batal</button>
@@ -128,6 +129,10 @@ const AdjustmentRequestForm = ({
     (category) => category.type === 'expense' && String(category.id) !== targetCategoryId,
   );
   const selectedBudget = budgets.find((budget) => String(budget.category_id) === targetCategoryId);
+  const availableSourceAmount = Math.max(
+    0,
+    Number(selectedBudget?.amount ?? 0) - Number(selectedBudget?.spent_amount ?? 0),
+  );
 
   const submit = (event) => {
     event.preventDefault();
@@ -199,8 +204,17 @@ const AdjustmentRequestForm = ({
           Nominal yang diusulkan
           <div className="finance-input-prefix">
             <span>Rp</span>
-            <input type="number" min="1" step="1" value={requestedAmount} onChange={(event) => setRequestedAmount(event.target.value)} required />
+            <input
+              type="number"
+              min={MIN_POSITIVE_AMOUNT}
+              max={requestType === 'reallocation' ? availableSourceAmount : MAX_AMOUNT}
+              step="0.01"
+              value={requestedAmount}
+              onChange={(event) => setRequestedAmount(event.target.value)}
+              required
+            />
           </div>
+          {requestType === 'reallocation' && <small>Nominal relokasi maksimal sebesar sisa pagu kategori sumber ({formatCurrency(availableSourceAmount)}).</small>}
         </label>
         <label className="finance-field">
           Alasan dan kebutuhan operasional
@@ -208,7 +222,7 @@ const AdjustmentRequestForm = ({
         </label>
         <div className="finance-modal-actions">
           <button type="button" className="finance-button secondary" onClick={onCancel} disabled={saving}>Batal</button>
-          <button type="submit" className="finance-button primary" disabled={saving || !budgets.length || (requestType === 'reallocation' && !availableDestinations.length)}>
+          <button type="submit" className="finance-button primary" disabled={saving || !budgets.length || (requestType === 'reallocation' && (!availableDestinations.length || availableSourceAmount < Number(MIN_POSITIVE_AMOUNT)))}>
             {saving ? 'Mengirim...' : 'Kirim permintaan ke Owner'}
           </button>
         </div>
@@ -702,7 +716,7 @@ const BudgetManagement = () => {
                 <form className="finance-target-form" onSubmit={savePlan}>
                   <label className="finance-field">
                     Target budget
-                    <div className="finance-input-prefix"><span>Rp</span><input type="number" min={allocated} step="0.01" value={targetAmount} onChange={(event) => setTargetAmount(event.target.value)} required /></div>
+                    <div className="finance-input-prefix"><span>Rp</span><input type="number" min={allocated} max={MAX_AMOUNT} step="0.01" value={targetAmount} onChange={(event) => setTargetAmount(event.target.value)} required /></div>
                   </label>
                   {plan && <button type="button" className="finance-button secondary" onClick={() => setEditingTarget(false)}>Batal</button>}
                   <button type="submit" className="finance-button primary" disabled={saving}>{saving ? 'Menyimpan...' : 'Simpan Target'}</button>

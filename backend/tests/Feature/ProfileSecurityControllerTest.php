@@ -33,13 +33,30 @@ class ProfileSecurityControllerTest extends TestCase
             'name' => 'Nama Baru',
             'email' => 'new@example.com',
             'current_password' => 'current-password',
-            'password' => 'replacement-password',
-            'password_confirmation' => 'replacement-password',
+            'password' => 'Replacement123!',
+            'password_confirmation' => 'Replacement123!',
         ])->assertOk()
             ->assertJsonPath('data.name', 'Nama Baru')
             ->assertJsonPath('data.email', 'new@example.com');
 
-        $this->assertTrue(Hash::check('replacement-password', $user->fresh()->password));
+        $this->assertTrue(Hash::check('Replacement123!', $user->fresh()->password));
+    }
+
+    public function test_profile_rejects_passwords_that_do_not_meet_complexity_requirements(): void
+    {
+        $user = User::factory()->create([
+            'role' => 'owner',
+            'password' => 'current-password',
+        ]);
+        $token = $user->createToken('profile-test');
+
+        $this->withToken($token->plainTextToken)->patchJson('/api/profile', [
+            'current_password' => 'current-password',
+            'password' => 'weakpassword',
+            'password_confirmation' => 'weakpassword',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['password']);
+
+        $this->assertTrue(Hash::check('current-password', $user->fresh()->password));
     }
 
     public function test_profile_update_cannot_change_role_business_or_account_status(): void

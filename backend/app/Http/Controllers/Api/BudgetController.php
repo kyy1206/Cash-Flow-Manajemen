@@ -49,7 +49,14 @@ class BudgetController extends Controller
         ]);
 
         $plan = $request->user()->monthlyPlans()->findOrFail($validated['monthly_plan_id']);
-        $category = Category::query()->findOrFail($validated['category_id']);
+        $category = Category::query()
+            ->where('type', 'expense')
+            ->find($validated['category_id']);
+        if ($category === null) {
+            throw ValidationException::withMessages([
+                'category_id' => ['Anggaran hanya dapat dialokasikan pada kategori pengeluaran.'],
+            ]);
+        }
 
         if ($plan->budgets()->where('category_id', $category->id)->exists()) {
             throw ValidationException::withMessages([

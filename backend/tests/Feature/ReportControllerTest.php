@@ -152,6 +152,11 @@ class ReportControllerTest extends TestCase
     {
         $owner = User::factory()->create();
         $staff = User::factory()->create(['role' => 'staff']);
+        $owner->monthlyPlans()->create([
+            'month' => 10,
+            'year' => 2026,
+            'total_budget' => 750000,
+        ]);
         $owner->transactions()->create([
             'amount' => 100000,
             'date' => '2026-10-15',
@@ -167,7 +172,10 @@ class ReportControllerTest extends TestCase
         $this->getJson('/api/reports?year=2026&month=10')->assertOk()
             ->assertJsonPath('data.scope', 'own_activity')
             ->assertJsonPath('data.summary.year_total', 25000)
-            ->assertJsonPath('data.summary.selected_month_total', 25000);
+            ->assertJsonPath('data.summary.selected_month_total', 25000)
+            ->assertJsonMissingPath('data.summary.selected_month_budget')
+            ->assertJsonMissingPath('data.summary.budget_variance')
+            ->assertJsonMissingPath('data.monthly_spending.9.budget');
     }
 
     public function test_report_rejects_invalid_month_and_year(): void

@@ -31,11 +31,13 @@ class ReportController extends Controller
         $monthlySpending = collect(range(1, 12))->map(function (int $monthNumber) use ($year, $ownerId, $staffId): array {
             $start = CarbonImmutable::create($year, $monthNumber, 1);
             $end = $start->endOfMonth();
-            $budget = MonthlyPlan::query()
-                ->where('user_id', $ownerId)
-                ->where('year', $year)
-                ->where('month', $monthNumber)
-                ->value('total_budget');
+            $budget = $staffId === null
+                ? MonthlyPlan::query()
+                    ->where('user_id', $ownerId)
+                    ->where('year', $year)
+                    ->where('month', $monthNumber)
+                    ->value('total_budget')
+                : null;
             $periodTransactions = Transaction::query()
                 ->where('financial_status', 'posted')
                 ->whereBetween('date', [$start->toDateString(), $end->toDateString()])
@@ -49,7 +51,7 @@ class ReportController extends Controller
                 'label' => $start->translatedFormat('M'),
                 'income' => $income,
                 'spent' => $spent,
-                'budget' => (float) ($budget ?? 0),
+                ...($staffId === null ? ['budget' => (float) ($budget ?? 0)] : []),
                 'cash_flow' => $income - $spent,
             ];
         });
@@ -131,12 +133,16 @@ class ReportController extends Controller
         $selectedIncome = (float) $categoryIncome->sum('total');
         $previousTotal = (float) $previousCategorySpending->sum('total');
         $previousIncome = (float) $previousCategoryIncome->sum('total');
-        $selectedBudget = (float) ($monthlySpending->firstWhere('month', $month)['budget'] ?? 0);
-        $previousBudget = (float) (MonthlyPlan::query()
-            ->where('user_id', $ownerId)
-            ->where('year', $previousStart->year)
-            ->where('month', $previousStart->month)
-            ->value('total_budget') ?? 0);
+        $selectedBudget = $staffId === null
+            ? (float) ($monthlySpending->firstWhere('month', $month)['budget'] ?? 0)
+            : null;
+        $previousBudget = $staffId === null
+            ? (float) (MonthlyPlan::query()
+                ->where('user_id', $ownerId)
+                ->where('year', $previousStart->year)
+                ->where('month', $previousStart->month)
+                ->value('total_budget') ?? 0)
+            : null;
 
         return response()->json([
             'data' => [
@@ -156,13 +162,15 @@ class ReportController extends Controller
                     'selected_month_income' => $selectedIncome,
                     'selected_month_net_flow' => $selectedIncome - $selectedTotal,
                     'selected_month_transaction_count' => $selectedTransactionCount,
-                    'selected_month_budget' => $selectedBudget,
-                    'budget_variance' => $selectedBudget - $selectedTotal,
+                    ...($staffId === null ? [
+                        'selected_month_budget' => $selectedBudget,
+                        'budget_variance' => $selectedBudget - $selectedTotal,
+                    ] : []),
                     'category_count' => $categorySpending->count(),
                     'previous_month_total' => $previousTotal,
                     'previous_month_income' => $previousIncome,
                     'previous_month_net_flow' => $previousIncome - $previousTotal,
-                    'previous_month_budget' => $previousBudget,
+                    ...($staffId === null ? ['previous_month_budget' => $previousBudget] : []),
                 ],
                 'monthly_spending' => $monthlySpending,
                 'category_income' => $categoryIncome,

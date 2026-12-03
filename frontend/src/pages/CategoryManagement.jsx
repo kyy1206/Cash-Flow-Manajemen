@@ -21,6 +21,11 @@ const iconChoices = [
 const categoryColors = ['#3456a3', '#526d91', '#627c9f', '#7b6f91', '#8b7660', '#567e78', '#737d8c', '#42516b'];
 const starterCategories = ['Makan & Minum', 'Transportasi', 'Hiburan & Hobi', 'Belanja', 'Kesehatan', 'Pendidikan'];
 const pageSize = 10;
+const categoryHasDependencies = (category) => (
+  Number(category?.budgets_count ?? 0) > 0
+  || Number(category?.transactions_count ?? 0) > 0
+  || Number(category?.expense_requests_count ?? 0) > 0
+);
 
 const currency = (value) => new Intl.NumberFormat('id-ID', {
   style: 'currency',
@@ -64,6 +69,7 @@ const CategoryEditor = ({ category, saving, error, onClose, onSubmit }) => {
   const [color, setColor] = useState(category?.color ?? categoryColors[0]);
   const [type, setType] = useState(category?.type ?? 'expense');
   const [requiresApproval, setRequiresApproval] = useState(Boolean(category?.requires_approval));
+  const typeLocked = categoryHasDependencies(category);
   const iconGlyph = iconChoices.find((choice) => choice.value === icon)?.glyph ?? '◇';
 
   const submit = (event) => {
@@ -100,10 +106,11 @@ const CategoryEditor = ({ category, saving, error, onClose, onSubmit }) => {
         <form className="category-editor-form" onSubmit={submit}>
           <label className="category-field">
             Jenis arus kas
-            <select value={type} onChange={(event) => setType(event.target.value)}>
+            <select value={type} onChange={(event) => setType(event.target.value)} disabled={typeLocked}>
               <option value="income">Pemasukan</option>
               <option value="expense">Pengeluaran</option>
             </select>
+            {typeLocked && <small>Jenis kategori dikunci setelah digunakan pada anggaran, transaksi, atau pengajuan.</small>}
           </label>
 
           <label className="category-field">
@@ -368,11 +375,11 @@ const CategoryManagement = () => {
   };
 
   const removeCategory = async (category) => {
-    if (Number(category.budgets_count ?? 0) > 0) {
-      setError('Kategori masih memiliki alokasi anggaran. Hapus alokasi tersebut sebelum menghapus kategori.');
+    if (categoryHasDependencies(category)) {
+      setError('Kategori masih digunakan pada anggaran, transaksi, atau pengajuan dan tidak dapat dihapus.');
       return;
     }
-    if (!window.confirm(`Hapus kategori “${category.name}”? Kategori yang masih digunakan oleh transaksi tidak dapat dihapus.`)) return;
+    if (!window.confirm(`Hapus kategori “${category.name}”?`)) return;
 
     setError('');
     setNotice('');
@@ -664,8 +671,8 @@ const FragmentRow = ({ category, showGroup, typeFilter, onEdit, onDelete }) => (
             type="button"
             className="delete"
             onClick={() => onDelete(category)}
-            disabled={Number(category.budgets_count ?? 0) > 0}
-            title={Number(category.budgets_count ?? 0) > 0 ? 'Hapus alokasi anggaran terlebih dahulu' : 'Hapus kategori'}
+            disabled={categoryHasDependencies(category)}
+            title={categoryHasDependencies(category) ? 'Kategori masih digunakan pada data keuangan' : 'Hapus kategori'}
             aria-label={`Hapus kategori ${category.name}`}
           >
             Hapus

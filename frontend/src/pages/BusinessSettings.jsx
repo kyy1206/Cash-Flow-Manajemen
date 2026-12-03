@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
 import api from '../services/api';
 import SupervisorFrame from '../components/SupervisorFrame';
+import { MAX_AMOUNT, MIN_POSITIVE_AMOUNT } from '../utils/financialValidation';
 import './BusinessSettings.css';
 
 const currency = (value) => new Intl.NumberFormat('id-ID', {
@@ -137,7 +138,7 @@ const BusinessSettings = () => {
                 <header><span className="settings-section-icon" aria-hidden="true">⚙</span><div><h2>Identitas usaha &amp; ambang pengajuan</h2><p>Nilai ini diterapkan untuk usaha yang sedang dipilih.</p></div></header>
                 <form onSubmit={saveSettings}>
                   <label className="settings-field"><span>Nama usaha</span><input value={businessName} onChange={(event) => setBusinessName(event.target.value)} maxLength="255" required /></label>
-                  <label className="settings-field"><span>Ambang nominal pengajuan (Rp)</span><input type="number" min="0.01" max="9999999999999.99" step="0.01" value={approvalThreshold} onChange={(event) => setApprovalThreshold(event.target.value)} placeholder="Kosongkan untuk menonaktifkan ambang nominal" /><small>Jika kosong, kategori yang ditandai wajib approval tetap mengharuskan pengajuan.</small></label>
+                  <label className="settings-field"><span>Ambang nominal pengajuan (Rp)</span><input type="number" min={MIN_POSITIVE_AMOUNT} max={MAX_AMOUNT} step="0.01" value={approvalThreshold} onChange={(event) => setApprovalThreshold(event.target.value)} placeholder="Kosongkan untuk menonaktifkan ambang nominal" /><small>Jika kosong, kategori yang ditandai wajib approval tetap mengharuskan pengajuan.</small></label>
                   <div className="business-settings-form-footer"><span>Perubahan dicatat di Audit Trail saat nilainya berubah.</span><button type="submit" disabled={saving}>{saving ? 'Menyimpan...' : 'Simpan pengaturan'}</button></div>
                 </form>
               </section>

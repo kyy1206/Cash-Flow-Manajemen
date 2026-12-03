@@ -52,7 +52,7 @@ Lihat [Laporan Fungsi dan Relasi Role](./LAPORAN-FUNGSI-DAN-RELASI-ROLE.md) untu
 | Menyetujui, menolak, atau meminta revisi pengajuan Staff | Tidak | Ya; catatan revisi/penolakan wajib | Tidak; hanya pemohon yang dapat memperbaiki dan mengirim ulang |
 | Mengelola sumber dana (membuat dan mengubah) | Ya | Lihat | Lihat |
 | Mengelola kategori dan aturan wajib approval | Ya | Lihat | Lihat |
-| Mengelola target bulanan dan anggaran kategori | Ya | Lihat | Tidak |
+| Melihat dan mengelola target bulanan serta anggaran kategori | Ya | Lihat | Tidak |
 | Mengajukan rekomendasi penyesuaian anggaran | Menerima notifikasi dan meninjau | Ya; permintaan tidak mengubah anggaran | Tidak |
 | Laporan | Semua data | Semua data | Terbatas ke transaksi sendiri |
 | Membuat/mengubah akun Staff dan Supervisor, mengatur role/status, reset password | Ya | Tidak | Tidak |
@@ -141,7 +141,7 @@ VITE_API_URL=http://localhost:8000/api
 
 ### 3. Buat Owner pertama
 
-Buka `/setup` (atau `/register`) pada alamat frontend dan isi nama, email, nama usaha, serta password (minimal 8 karakter) untuk membuat akun Owner dan usaha. Endpoint setup saat ini dapat diakses publik dan dibatasi rate limit; setiap pendaftaran Owner membuat usaha baru yang terpisah. Untuk menambahkan anggota tim ke usaha yang sudah ada, Owner membuat akun Supervisor/Staff dari halaman **Pengguna**.
+Buka `/setup` (atau `/register`) pada alamat frontend dan isi nama, email, nama usaha, serta password minimal 8 karakter yang memiliki huruf besar, huruf kecil, angka, dan simbol untuk membuat akun Owner dan usaha. Aturan yang sama berlaku ketika Owner membuat atau mereset akun tim dan ketika pengguna mengganti password. Saat login, password lama tetap diterima agar akun yang sudah ada tidak terkunci. Endpoint setup dapat diakses publik dan dibatasi rate limit; setiap pendaftaran Owner membuat usaha baru yang terpisah. Untuk menambahkan anggota tim ke usaha yang sudah ada, Owner membuat akun Supervisor/Staff dari halaman **Pengguna**.
 
 ## Konfigurasi
 
@@ -150,14 +150,37 @@ Konfigurasi backend berada di `backend/.env`; contoh awal memakai SQLite dan mai
 | Variabel | Kegunaan |
 |---|---|
 | `APP_URL` | URL backend Laravel |
+| `FRONTEND_URL` | Origin frontend yang diizinkan mengakses API; pisahkan beberapa origin dengan koma |
 | `DB_CONNECTION` | Driver database; nilai contoh `sqlite` |
 | `DB_DATABASE` | Lokasi database bila menggunakan SQLite atau nama database untuk driver terkait |
 | `RECEIPT_OCR_API_KEY` | Kunci OCR.Space (opsional; tetap di backend, jangan masukkan ke frontend) |
 | `RECEIPT_OCR_LANGUAGE` | Bahasa OCR; default `auto` |
 | `RECEIPT_OCR_ENGINE` | Engine OCR.Space; default `2` |
-| `VITE_API_URL` | URL dasar API yang digunakan frontend; default `http://localhost:8000/api` |
+| `VITE_API_URL` | URL dasar API frontend; development default `http://localhost:8000/api`, production wajib HTTPS atau `/api` bila API di-proxy pada origin yang sama |
 
 Endpoint OCR menerima berkas maksimal 10 MB dalam format JPG/JPEG, PNG, WEBP, atau PDF. Tanpa `RECEIPT_OCR_API_KEY`, input manual tetap tersedia tetapi OCR mengembalikan status layanan belum dikonfigurasi.
+
+## Persiapan deployment production
+
+Frontend dan backend dapat di-host terpisah. Domain provider belum ditentukan di repository ini, jadi sesuaikan URL dan aturan fallback SPA pada platform yang dipilih.
+
+### Backend
+
+1. Arahkan domain API ke folder `backend/public` dan aktifkan HTTPS.
+2. Atur environment production, minimal `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://api.domain-anda`, dan `FRONTEND_URL=https://app.domain-anda`. `FRONTEND_URL` boleh berisi beberapa origin dipisahkan koma.
+3. Isi `APP_KEY` dengan key unik hasil `php artisan key:generate`; jangan commit `.env` atau membagikan key.
+4. Gunakan database production yang persisten. SQLite hanya aman jika hosting menjamin file database dan storage tidak terhapus saat deploy/restart.
+5. Jalankan migrasi dengan `php artisan migrate --force`.
+
+### Frontend dan PWA
+
+1. Atur build environment variable `VITE_API_URL` di provider frontend, contohnya `https://api.domain-anda/api`. Gunakan `/api` hanya bila provider/reverse proxy meneruskan path tersebut ke backend pada domain frontend.
+2. Jalankan `npm run build` dan publish isi `frontend/dist`.
+3. Arahkan domain frontend ke HTTPS dan aktifkan fallback SPA ke `index.html` untuk path seperti `/dashboard`. Aplikasi saat ini mengasumsikan dipasang pada root domain, bukan subfolder.
+4. Pastikan `/manifest.webmanifest` dan `/service-worker.js` dapat diakses dari origin frontend. Service worker menyimpan shell/aset frontend, bukan API atau data transaksi.
+5. Setelah deploy, periksa DevTools → Application → Manifest dan Service Workers, lalu uji login/API dan pemasangan aplikasi di perangkat. Browser harus mengakses frontend dan API melalui HTTPS.
+
+Vite menolak production build bila `VITE_API_URL` tidak diatur, masih memakai localhost, atau bukan URL HTTPS yang berakhir dengan `/api` maupun path same-origin `/api`. Ini mencegah build production terhubung tanpa sengaja ke backend lokal atau koneksi tidak aman.
 
 ## Halaman aplikasi
 
@@ -248,3 +271,5 @@ npm run build
 - Berkas bukti pengajuan disimpan pada disk privat backend dan hanya dapat diunduh oleh pembuatnya, Owner, atau Supervisor.
 - Pencatatan pembayaran utang/piutang tersedia sesuai role; pembayaran bertahap didukung oleh API.
 - Role untuk operasi sensitif tetap ditegakkan oleh backend; pembatasan tampilan frontend bukan pengganti otorisasi API.
+- Staff tidak menerima data target maupun alokasi anggaran bersama melalui dashboard atau laporan; laporan Staff hanya memuat aktivitas transaksinya sendiri.
+- Semua endpoint API terautentikasi memeriksa status aktif akun. Saat akun dinonaktifkan oleh Owner, seluruh token API akun tersebut dicabut.

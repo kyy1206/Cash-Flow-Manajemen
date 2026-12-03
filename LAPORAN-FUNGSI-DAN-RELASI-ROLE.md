@@ -80,7 +80,7 @@ Setiap data usaha dipisahkan menggunakan identitas usaha (`business_id`). Satu p
 **Batas yang diterapkan**
 
 - Tidak melihat transaksi atau laporan aktivitas pengguna lain.
-- Tidak mengelola pengaturan usaha, anggaran bersama, kategori, sumber dana, atau pengguna.
+- Tidak melihat atau mengelola anggaran bersama maupun pengaturan usaha; tidak mengelola kategori, sumber dana, atau pengguna.
 - Tidak menyetujui pengajuan sendiri, tidak melakukan transfer, dan tidak meninjau rekonsiliasi.
 - Pengeluaran yang memerlukan approval harus diajukan kepada Supervisor sebelum dibayarkan.
 - Transaksi yang menunggu validasi belum mengubah saldo.
@@ -99,7 +99,7 @@ Setiap data usaha dipisahkan menggunakan identitas usaha (`business_id`). Satu p
 | Pengeluaran Supervisor yang perlu approval | Menyetujui atau meminta revisi | Tidak dapat menyetujui sendiri | Tidak berlaku |
 | Transfer antar sumber dana | Ya | Tidak | Tidak |
 | Mengelola sumber dana/kategori | Ya | Baca | Baca seperlunya untuk pencatatan |
-| Mengelola anggaran | Ya | Baca dan mengirim rekomendasi | Tidak mengelola |
+| Melihat/mengelola anggaran | Ya | Baca dan mengirim rekomendasi | Tidak |
 | Meninjau rekonsiliasi | Tidak | Ya | Tidak |
 | Membuat/mengirim hasil hitung rekonsiliasi | Ya | Tidak | Ya |
 | Mengelola pengguna dan pengaturan usaha | Ya | Tidak | Tidak |
@@ -128,6 +128,8 @@ Pengeluaran dengan kategori wajib approval atau nominal sama dengan/melebihi amb
 
 Supervisor dapat mengirim usulan top-up atau relokasi. Usulan tidak mengubah pagu maupun alokasi. Owner meninjau usulan dan melakukan perubahan anggaran melalui fungsi Owner.
 
+Relokasi dibatasi sebesar sisa alokasi kategori sumber yang belum terpakai. Anggaran hanya dapat dialokasikan pada kategori pengeluaran.
+
 ### E. Rekonsiliasi kas
 
 Owner atau Staff memasukkan hasil hitung dan sistem membandingkannya dengan saldo sistem. Supervisor meninjau hasil atau meminta hitung ulang. Rekonsiliasi adalah catatan pemeriksaan; proses ini tidak mengubah saldo.
@@ -146,8 +148,9 @@ Transaksi `posted` tidak dapat diedit atau dihapus. Owner membuat transaksi reve
 - Route frontend membatasi halaman khusus Owner seperti Pengguna, Pengaturan, Audit, dan Kategori.
 - Backend menggunakan middleware role serta pemeriksaan di controller untuk operasi sensitif.
 - Data keuangan memakai batas `business_id`; tes backend memeriksa isolasi antarusaha.
+- Nama kategori unik per usaha. Jenis kategori tidak dapat diubah, dan kategori tidak dapat dihapus selama masih dirujuk anggaran, transaksi, atau pengajuan.
 - Daftar transaksi, laporan, pengajuan, utang/piutang, dan rekonsiliasi Staff dibatasi pada aktivitas/record miliknya. Saldo kas/rekening tetap ditampilkan sebagai saldo bersama.
-- Akun nonaktif ditolak saat login dan pemeriksaan role.
+- Semua endpoint API terautentikasi menolak akun nonaktif. Token API pengguna dicabut saat Owner menonaktifkannya.
 
 ## 7. Catatan kondisi implementasi saat ini
 
@@ -160,7 +163,7 @@ Transaksi `posted` tidak dapat diedit atau dihapus. Owner membuat transaksi reve
 
 Pada pemeriksaan tanggal dokumen ini:
 
-- `php artisan test`: **112 tes lulus, 701 assertions**.
+- `php artisan test`: **113 tes lulus, 713 assertions**.
 - `npm run lint`: lulus.
 - `npm run build`: lulus; Vite masih memberi peringatan bahwa bundle JavaScript utama melebihi 500 kB setelah minifikasi.
 

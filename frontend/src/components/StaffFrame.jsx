@@ -6,7 +6,7 @@ const navigation = [
   {
     section: 'UTAMA OPERASIONAL',
     links: [
-      ['/dashboard', '⌂', 'Dashboard Kasir'],
+      ['/dashboard', '⌂', 'Dashboard Staf'],
       ['/transactions', '↕', 'Buku Kas & Transaksi'],
       ['/requests', '▣', 'Pengajuan Pengeluaran'],
     ],
@@ -14,7 +14,7 @@ const navigation = [
   {
     section: 'KAS & PEMBUKUAN',
     links: [
-      ['/wallets', '▤', 'Kas & Rekening Gerai'],
+      ['/wallets', '▤', 'Kas & Rekening Usaha'],
       ['/reconciliations', '✓', 'Hitung Fisik Kas'],
       ['/debts', '⇄', 'Utang & Piutang'],
       ['/reports', '▥', 'Laporan Operasional'],
@@ -49,7 +49,7 @@ const StaffFrame = ({ active, unreadCount = 0, onLogout, children }) => {
           <img className="staff-brand-mark" src="/bocor-halus-mark.png" alt="" />
         </Link>
         <div className="staff-business-chip">
-          Operasional kasir aktif
+          Operasional staf aktif
         </div>
         <nav className="staff-navigation" aria-label="Navigasi staf operasional">
           {navigation.map((group) => (
@@ -89,7 +89,7 @@ const StaffFrame = ({ active, unreadCount = 0, onLogout, children }) => {
         <header className="staff-topbar">
           <div className="staff-topbar-brand">
             <strong>Bocor Halus</strong>
-            <span>PORTAL OPERASIONAL · Kasir & Pencatatan Harian</span>
+            <span>PORTAL OPERASIONAL · Pencatatan Harian</span>
           </div>
           <div className="staff-topbar-actions">
             <span className="staff-online">
@@ -111,7 +111,7 @@ const StaffFrame = ({ active, unreadCount = 0, onLogout, children }) => {
             <span className="staff-profile">
               <span>
                 <strong>{user?.name}</strong>
-                <small>Staf Kasir / Lapangan</small>
+                <small>Staf Operasional</small>
               </span>
             </span>
           </div>

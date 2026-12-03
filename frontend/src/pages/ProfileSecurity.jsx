@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
 import { useAuth } from '../context/useAuth';
+import PasswordRequirements from '../components/PasswordRequirements';
 import SupervisorFrame from '../components/SupervisorFrame';
+import { isPasswordValid } from '../utils/passwordPolicy';
 import './ProfileSecurity.css';
 
 const roleLabels = {
@@ -113,9 +115,17 @@ const ProfileSecurity = () => {
 
   const changePassword = async (event) => {
     event.preventDefault();
-    setChangingPassword(true);
     setPasswordError('');
     setNotice('');
+    if (!isPasswordValid(passwordForm.password)) {
+      setPasswordError('Password belum memenuhi semua ketentuan.');
+      return;
+    }
+    if (passwordForm.password !== passwordForm.password_confirmation) {
+      setPasswordError('Konfirmasi password tidak cocok.');
+      return;
+    }
+    setChangingPassword(true);
     try {
       await api.patch('/profile', passwordForm);
       setPasswordForm({ current_password: '', password: '', password_confirmation: '' });
@@ -364,7 +374,8 @@ const ProfileSecurity = () => {
                     />
                   </label>
                 </div>
-                <p className="profile-security-hint">Kata sandi baru minimal 8 karakter dan harus sama dengan konfirmasi.</p>
+                <PasswordRequirements password={passwordForm.password} />
+                <p className="profile-security-hint">Password saat ini tetap dibutuhkan. Ketentuan di atas berlaku untuk password baru.</p>
                 <button className="profile-security-button secondary" type="submit" disabled={changingPassword}>
                   {changingPassword ? 'Memperbarui...' : 'Perbarui kata sandi'}
                 </button>

@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
+import PasswordRequirements from '../components/PasswordRequirements';
+import { isPasswordValid } from '../utils/passwordPolicy';
+import './AuthPages.css';
 
 function Register() {
   const { setupOwner } = useAuth();
@@ -8,10 +11,16 @@ function Register() {
   const [form, setForm] = useState({ name: '', email: '', business_name: '', password: '', password_confirmation: '' });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [showPasswords, setShowPasswords] = useState(false);
 
   const submit = async (event) => {
     event.preventDefault();
+    if (saving) return;
     setError('');
+    if (!isPasswordValid(form.password)) {
+      setError('Password belum memenuhi semua ketentuan.');
+      return;
+    }
     if (form.password !== form.password_confirmation) {
       setError('Konfirmasi password tidak cocok.');
       return;
@@ -33,36 +42,89 @@ function Register() {
   const change = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
 
   return (
-    <main className="setup-page">
-      <form className="setup-card" onSubmit={submit}>
-        <img className="setup-mark" src="/bocor-halus-mark.png" alt="" />
-        <span className="setup-eyebrow">DAFTAR USAHA BARU</span>
-        <h1>Buat akun Owner dan usaha</h1>
-        <p>Setiap usaha memiliki ruang kerja terpisah. Setelah terdaftar, Owner dapat menambahkan akun Supervisor dan Staff.</p>
-        {error && <div className="setup-error" role="alert">{error}</div>}
-        <label>Nama Owner<input name="name" value={form.name} onChange={change} autoComplete="name" required /></label>
-        <label>Email<input name="email" type="email" value={form.email} onChange={change} autoComplete="email" required /></label>
-        <label>Nama usaha<input name="business_name" value={form.business_name} onChange={change} required /></label>
-        <label>Password<input name="password" type="password" minLength="8" value={form.password} onChange={change} autoComplete="new-password" required /></label>
-        <label>Konfirmasi password<input name="password_confirmation" type="password" minLength="8" value={form.password_confirmation} onChange={change} autoComplete="new-password" required /></label>
-        <button type="submit" disabled={saving}>{saving ? 'Membuat usaha...' : 'Buat akun dan usaha'}</button>
-        <Link to="/login">Sudah memiliki akun? Masuk</Link>
-      </form>
-      <style>{`
-        .setup-page { min-height: 100vh; display: grid; place-items: center; padding: 24px; box-sizing: border-box; background: #f5f7fb; color: #172033; font-family: inherit; }
-        .setup-card { width: min(100%, 430px); display: grid; gap: 14px; padding: 30px; border: 1px solid #e8ebf1; border-radius: 14px; background: #fff; box-shadow: 0 12px 32px #0f172a0d; }
-        .setup-mark { display: block; width: 90px; height: 90px; object-fit: contain; }
-        .setup-eyebrow { color: #174bb8; font-size: 10px; font-weight: 800; }
-        .setup-card h1 { margin: -8px 0 0; font-size: 24px; }
-        .setup-card p { margin: -8px 0 4px; color: #718096; font-size: 13px; line-height: 1.5; }
-        .setup-card label { display: grid; gap: 6px; color: #475569; font-size: 12px; font-weight: 650; }
-        .setup-card input { box-sizing: border-box; width: 100%; min-height: 40px; padding: 9px 10px; border: 1px solid #dfe5ee; border-radius: 7px; font: inherit; }
-        .setup-card button { min-height: 42px; border: 0; border-radius: 5px; background: #174bb8; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
-        .setup-card button:disabled { opacity: .55; cursor: wait; }
-        .setup-card > a { color: #174bb8; font-size: 12px; text-align: center; text-decoration: none; }
-        .setup-error { padding: 10px; border: 1px solid #fecaca; border-radius: 7px; background: #fff1f2; color: #b91c1c; font-size: 12px; }
-        .setup-loading { color: #718096; font-size: 12px; }
-      `}</style>
+    <main className="auth-page auth-page-register">
+      <div className="auth-orb auth-orb-one" aria-hidden="true" />
+      <div className="auth-orb auth-orb-two" aria-hidden="true" />
+      <header className="auth-header">
+        <Link to="/" className="auth-brand" aria-label="Bocor Halus, beranda">
+          <img src="/bocor-halus-mark.png" alt="" />
+          <span>Bocor Halus<small>KEUANGAN USAHA LEBIH TERATUR</small></span>
+        </Link>
+        <Link className="auth-header-link" to="/login">Sudah punya akun? <strong>Masuk</strong></Link>
+      </header>
+
+      <section className="auth-layout auth-layout-register" aria-label="Daftar akun Owner">
+        <aside className="auth-showcase">
+          <span className="auth-showcase-label"><i /> MULAI DARI SATU LANGKAH</span>
+          <h1>Bangun usaha yang<br /><span>lebih teratur.</span></h1>
+          <p>Buat ruang kerja keuangan usaha Anda. Supervisor dan Staff bisa ditambahkan setelah setup selesai.</p>
+          <div className="auth-steps">
+            <div className="auth-step"><span>01</span><div><strong>Buat akun Owner</strong><small>Atur akses utama usaha</small></div><b>✓</b></div>
+            <div className="auth-step"><span>02</span><div><strong>Siapkan ruang kerja</strong><small>Mulai catat arus kas</small></div><b>02</b></div>
+            <div className="auth-step"><span>03</span><div><strong>Undang tim Anda</strong><small>Kelola akses berbasis peran</small></div><b>03</b></div>
+          </div>
+          <div className="auth-trust"><span>✓</span> Data usaha terpisah <span>·</span> Kontrol tetap di tangan Anda</div>
+        </aside>
+
+        <div className="auth-card auth-card-register" role="region" aria-labelledby="register-title">
+          <div className="auth-card-heading">
+            <span className="auth-eyebrow">MULAI GRATIS, SIAPKAN USAHA</span>
+            <h2 id="register-title">Buat akun Owner</h2>
+            <p>Isi detail akun dan usaha untuk memulai.</p>
+          </div>
+
+          {error && <div className="auth-error" role="alert">{error}</div>}
+
+          <form className="auth-form auth-register-form" onSubmit={submit}>
+            <label htmlFor="owner-name">Nama Owner</label>
+            <div className="auth-input-wrap">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
+              <input id="owner-name" name="name" value={form.name} onChange={change} autoComplete="name" placeholder="Nama lengkap" required />
+            </div>
+
+            <label htmlFor="owner-email">Email</label>
+            <div className="auth-input-wrap">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m4 7 8 6 8-6" /></svg>
+              <input id="owner-email" name="email" type="email" value={form.email} onChange={change} autoComplete="email" placeholder="nama@email.com" required />
+            </div>
+
+            <label htmlFor="business-name">Nama usaha</label>
+            <div className="auth-input-wrap">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 10h1m4 0h1m-6 4h1m4 0h1m-5 7v-4h4v4" /></svg>
+              <input id="business-name" name="business_name" value={form.business_name} onChange={change} placeholder="Contoh: Kedai Pagi" required />
+            </div>
+
+            <div className="auth-register-passwords">
+              <label htmlFor="owner-password">Password</label>
+              <div className="auth-input-wrap">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
+                <input id="owner-password" name="password" type={showPasswords ? 'text' : 'password'} minLength="8" value={form.password} onChange={change} autoComplete="new-password" placeholder="Min. 8 karakter" required />
+              </div>
+              <PasswordRequirements password={form.password} />
+              <label htmlFor="password-confirmation">Konfirmasi password</label>
+              <div className="auth-input-wrap">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
+                <input id="password-confirmation" name="password_confirmation" type={showPasswords ? 'text' : 'password'} minLength="8" value={form.password_confirmation} onChange={change} autoComplete="new-password" placeholder="Ulangi password" required />
+              </div>
+            </div>
+
+            <button type="button" className="auth-password-toggle" onClick={() => setShowPasswords((visible) => !visible)}>
+              {showPasswords ? 'Sembunyikan password' : 'Tampilkan password'}
+            </button>
+            <button className="auth-submit" type="submit" disabled={saving} aria-busy={saving}>
+              {saving ? <><span className="auth-spinner" /> Menyiapkan usaha...</> : <>Buat akun dan usaha <span aria-hidden="true">→</span></>}
+            </button>
+          </form>
+
+          <p className="auth-switch">Sudah memiliki akun? <Link to="/login">Masuk di sini</Link></p>
+          <div className="auth-security"><span aria-hidden="true">▣</span> Informasi akun Anda terlindungi</div>
+        </div>
+      </section>
+
+      <footer className="auth-footer">
+        <span>© {new Date().getFullYear()} Bocor Halus</span>
+        <span>Catat rapi. Kelola pasti.</span>
+      </footer>
     </main>
   );
 }

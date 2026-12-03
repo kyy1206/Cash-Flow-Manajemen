@@ -7,7 +7,9 @@ use App\Models\BudgetAdjustmentRequest;
 use App\Models\Category;
 use App\Models\MonthlyPlan;
 use App\Models\Notification;
+use App\Models\Transaction;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -78,10 +80,29 @@ class BudgetAdjustmentRequestController extends Controller
             ->where('type', 'expense')
             ->findOrFail($validated['target_category_id']);
 
-        if (! $plan->budgets()->where('category_id', $targetCategory->id)->exists()) {
+        $sourceBudget = $plan->budgets()->where('category_id', $targetCategory->id)->first();
+        if ($sourceBudget === null) {
             throw ValidationException::withMessages([
                 'target_category_id' => ['Pilih kategori yang telah dialokasikan pada periode ini.'],
             ]);
+        }
+
+        if ($validated['request_type'] === 'reallocation') {
+            $periodStart = sprintf('%04d-%02d-01', $plan->year, $plan->month);
+            $periodEnd = CarbonImmutable::create($plan->year, $plan->month, 1)->endOfMonth()->toDateString();
+            $spent = (float) Transaction::query()
+                ->where('category_id', $targetCategory->id)
+                ->where('transaction_type', 'expense')
+                ->where('financial_status', 'posted')
+                ->whereBetween('date', [$periodStart, $periodEnd])
+                ->sum('amount');
+            $availableAmount = max(0, (float) $sourceBudget->amount - $spent);
+
+            if ((float) $validated['requested_amount'] > $availableAmount) {
+                throw ValidationException::withMessages([
+                    'requested_amount' => ['Nominal relokasi tidak boleh melebihi sisa pagu pada kategori sumber.'],
+                ]);
+            }
         }
 
         $destinationCategory = null;

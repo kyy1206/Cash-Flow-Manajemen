@@ -45,9 +45,14 @@ class DashboardController extends Controller
 
         $incomeTotal = (float) (clone $transactions)->where('transaction_type', 'income')->sum('amount');
         $expenseTotal = (float) (clone $transactions)->where('transaction_type', 'expense')->sum('amount');
+        $isStaff = $request->user()->isRole('staff');
         $ownerId = (int) ($request->user()->business?->owner_user_id ?? $request->user()->id);
-        $plan = MonthlyPlan::query()->where('user_id', $ownerId)->where('month', $month)->where('year', $year)
-            ->with('budgets.category')->first();
+        $plan = $isStaff ? null : MonthlyPlan::query()
+            ->where('user_id', $ownerId)
+            ->where('month', $month)
+            ->where('year', $year)
+            ->with('budgets.category')
+            ->first();
         $budgetCategories = $plan?->budgets->map(function ($budget) use ($start, $end, $request): array {
             $spent = (float) Transaction::query()
                 ->where('category_id', $budget->category_id)
@@ -99,6 +104,15 @@ class DashboardController extends Controller
         $isCurrentPeriod = $month === $today->month && $year === $today->year;
         $daysRemaining = $isCurrentPeriod ? $end->day - $today->day + 1 : 0;
         $dailyLimit = $daysRemaining > 0 ? round(max(0, $remaining) / $daysRemaining, 2) : 0;
+        $budgetSummary = $isStaff ? [] : [
+            'budget_total' => $budgetTotal,
+            'spent_total' => $expenseTotal,
+            'remaining' => $remaining,
+            'percentage' => $percentage,
+            'status' => $this->statusFor($percentage),
+            'daily_limit' => $dailyLimit,
+            'days_remaining' => $daysRemaining,
+        ];
 
         $recentTransactions = (clone $transactions)->with(['category:id,name', 'wallet:id,name'])
             ->orderByDesc('date')->orderByDesc('id')->limit(8)->get()
@@ -177,13 +191,7 @@ class DashboardController extends Controller
                     'pending_requests' => $pendingRequests,
                     'pending_requests_amount' => $pendingRequestsAmount,
                     'wallet_count' => $wallets->count(),
-                    'budget_total' => $budgetTotal,
-                    'spent_total' => $expenseTotal,
-                    'remaining' => $remaining,
-                    'percentage' => $percentage,
-                    'status' => $this->statusFor($percentage),
-                    'daily_limit' => $dailyLimit,
-                    'days_remaining' => $daysRemaining,
+                    ...$budgetSummary,
                 ],
                 'budget_categories' => $budgetCategories,
                 'wallets' => $wallets->map(fn (Wallet $wallet): array => [

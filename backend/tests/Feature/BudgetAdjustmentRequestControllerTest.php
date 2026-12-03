@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Models\Transaction;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -76,6 +77,49 @@ class BudgetAdjustmentRequestControllerTest extends TestCase
 
         $this->assertDatabaseCount('budget_adjustment_requests', 1);
         $this->assertDatabaseCount('budgets', 1);
+    }
+
+    public function test_reallocation_request_cannot_exceed_unspent_source_allocation(): void
+    {
+        $owner = User::factory()->create();
+        $supervisor = User::factory()->create(['role' => 'supervisor']);
+        $source = $owner->categories()->create(['name' => 'Operasional', 'type' => 'expense']);
+        $destination = $owner->categories()->create(['name' => 'Logistik', 'type' => 'expense']);
+        $plan = $owner->monthlyPlans()->create([
+            'month' => 11,
+            'year' => 2026,
+            'total_budget' => 1000000,
+        ]);
+        $plan->budgets()->create(['category_id' => $source->id, 'amount' => 250000]);
+        $wallet = $owner->wallets()->create([
+            'name' => 'Kas',
+            'type' => 'cash',
+            'opening_balance' => 0,
+            'is_active' => true,
+        ]);
+        Sanctum::actingAs($supervisor);
+        Transaction::create([
+            'user_id' => $owner->id,
+            'category_id' => $source->id,
+            'wallet_id' => $wallet->id,
+            'amount' => 100000,
+            'date' => '2026-11-03',
+            'transaction_type' => 'expense',
+            'financial_status' => 'posted',
+            'status' => 'completed',
+            'source' => 'manual',
+        ]);
+
+        $this->postJson('/api/budget-adjustment-requests', [
+            'monthly_plan_id' => $plan->id,
+            'target_category_id' => $source->id,
+            'destination_category_id' => $destination->id,
+            'request_type' => 'reallocation',
+            'requested_amount' => 150001,
+            'reason' => 'Perlu memindahkan pagu untuk kebutuhan operasional.',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['requested_amount']);
+
+        $this->assertDatabaseCount('budget_adjustment_requests', 0);
     }
 
     public function test_owner_can_review_request_but_review_does_not_change_budget(): void

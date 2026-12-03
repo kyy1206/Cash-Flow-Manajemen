@@ -131,6 +131,10 @@
   gap: 12px;
 }
 
+.report-summary-grid-staff {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .report-summary-card {
   display: grid;
   min-width: 0;
@@ -479,6 +483,10 @@
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(280px, .9fr);
   gap: 14px;
+}
+
+.report-detail-grid-staff {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .report-category-list {

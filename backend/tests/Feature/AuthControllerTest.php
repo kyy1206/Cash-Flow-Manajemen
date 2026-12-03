@@ -10,6 +10,7 @@ use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class AuthControllerTest extends TestCase
@@ -22,8 +23,8 @@ class AuthControllerTest extends TestCase
             'name' => 'Business Owner',
             'email' => 'owner@example.com',
             'business_name' => 'Toko Contoh',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'StrongPass123!',
+            'password_confirmation' => 'StrongPass123!',
         ])->assertCreated()
             ->assertJsonPath('user.email', 'owner@example.com')
             ->assertJsonPath('user.role', 'owner')
@@ -34,12 +35,12 @@ class AuthControllerTest extends TestCase
         $this->postJson('/api/register', [
             'name' => 'Public User',
             'email' => 'public@example.com',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'StrongPass123!',
+            'password_confirmation' => 'StrongPass123!',
         ])->assertNotFound();
 
         $user = User::where('email', 'owner@example.com')->firstOrFail();
-        $this->assertTrue(Hash::check('password123', $user->password));
+        $this->assertTrue(Hash::check('StrongPass123!', $user->password));
     }
 
     public function test_multiple_owners_can_register_independent_businesses(): void
@@ -49,8 +50,8 @@ class AuthControllerTest extends TestCase
             ['name' => 'Owner Dua', 'email' => 'owner-two@example.com', 'business_name' => 'Usaha Dua'],
         ] as $owner) {
             $this->postJson('/api/setup/owner', $owner + [
-                'password' => 'password123',
-                'password_confirmation' => 'password123',
+                'password' => 'StrongPass123!',
+                'password_confirmation' => 'StrongPass123!',
             ])->assertCreated();
         }
 
@@ -67,8 +68,8 @@ class AuthControllerTest extends TestCase
             ['name' => 'Owner Dua', 'email' => 'owner-two@example.com', 'business_name' => 'Usaha Dua'],
         ] as $owner) {
             $owners[] = $this->postJson('/api/setup/owner', $owner + [
-                'password' => 'password123',
-                'password_confirmation' => 'password123',
+                'password' => 'StrongPass123!',
+                'password_confirmation' => 'StrongPass123!',
             ])->assertCreated()->json('user.id');
         }
 
@@ -103,8 +104,8 @@ class AuthControllerTest extends TestCase
             ['name' => 'Owner Dua', 'email' => 'owner-two@example.com', 'business_name' => 'Usaha Dua'],
         ] as $owner) {
             $owners[] = $this->postJson('/api/setup/owner', $owner + [
-                'password' => 'password123',
-                'password_confirmation' => 'password123',
+                'password' => 'StrongPass123!',
+                'password_confirmation' => 'StrongPass123!',
             ])->assertCreated()->json('user.id');
         }
 
@@ -128,17 +129,28 @@ class AuthControllerTest extends TestCase
         $createdUsers = [];
 
         $this->actingAs($owner, 'sanctum');
+        $this->postJson('/api/users', [
+            'name' => 'Staff Lemah',
+            'email' => 'staff-lemah@example.com',
+            'role' => 'staff',
+            'password' => 'weakpassword',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['password']);
+
         foreach (['supervisor', 'staff'] as $role) {
             $createdUsers[] = $this->postJson('/api/users', [
                 'name' => ucfirst($role).' Satu',
                 'email' => $role.'-satu@example.com',
                 'role' => $role,
-                'password' => 'password123',
+                'password' => 'StrongPass123!',
             ])->assertCreated()
                 ->assertJsonPath('data.role', $role)
                 ->assertJsonPath('data.business_id', $owner->business_id)
                 ->json('data.id');
         }
+
+        $this->patchJson('/api/users/'.$createdUsers[0], ['password' => 'weakpassword'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['password']);
 
         $this->getJson('/api/users')->assertOk()->assertJsonCount(3, 'data');
         $this->actingAs($otherOwner, 'sanctum');
@@ -148,7 +160,7 @@ class AuthControllerTest extends TestCase
 
     public function test_login_returns_a_token_for_valid_credentials(): void
     {
-        $user = User::factory()->create(['role' => 'owner', 'password' => 'password123']);
+        $user = User::factory()->create(['role' => 'owner', 'password' => 'StrongPass123!']);
         $business = Business::create([
             'owner_user_id' => $user->id,
             'business_name' => 'Toko Contoh',
@@ -157,11 +169,42 @@ class AuthControllerTest extends TestCase
 
         $this->postJson('/api/login', [
             'email' => $user->email,
-            'password' => 'password123',
+            'password' => 'StrongPass123!',
         ])->assertOk()
             ->assertJsonPath('user.id', $user->id)
             ->assertJsonPath('user.business.business_name', 'Toko Contoh')
             ->assertJsonStructure(['token']);
+    }
+
+    public function test_owner_setup_rejects_passwords_missing_any_complexity_requirement(): void
+    {
+        foreach ([
+            'short',
+            'lowercase123!',
+            'UPPERCASE123!',
+            'NoNumbers!!',
+            'NoSymbol123',
+        ] as $index => $password) {
+            $this->postJson('/api/setup/owner', [
+                'name' => 'Business Owner',
+                'email' => "owner-{$index}@example.com",
+                'business_name' => 'Toko Contoh',
+                'password' => $password,
+                'password_confirmation' => $password,
+            ])->assertUnprocessable()->assertJsonValidationErrors(['password']);
+        }
+
+        $this->assertDatabaseCount('users', 0);
+    }
+
+    public function test_existing_password_without_new_complexity_rules_can_still_log_in(): void
+    {
+        $user = User::factory()->create(['role' => 'owner', 'password' => 'legacy-password']);
+
+        $this->postJson('/api/login', [
+            'email' => $user->email,
+            'password' => 'legacy-password',
+        ])->assertOk()->assertJsonPath('user.id', $user->id);
     }
 
     public function test_logout_revokes_the_current_token(): void
@@ -171,5 +214,26 @@ class AuthControllerTest extends TestCase
 
         $this->withToken($token)->postJson('/api/logout')->assertOk();
         $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_deactivating_a_user_revokes_tokens_and_blocks_authenticated_requests(): void
+    {
+        $owner = User::factory()->create(['role' => 'owner']);
+        $staff = User::factory()->create(['role' => 'staff', 'business_id' => $owner->business_id]);
+        $ownerToken = $owner->createToken('owner')->plainTextToken;
+        $staffAccessToken = $staff->createToken('staff');
+        $staffToken = $staffAccessToken->plainTextToken;
+
+        $this->withToken($ownerToken)
+            ->patchJson('/api/users/'.$staff->id, ['is_active' => false])
+            ->assertOk();
+
+        $this->assertDatabaseMissing('personal_access_tokens', ['id' => $staffAccessToken->accessToken->id]);
+        $this->app['auth']->forgetGuards();
+        $this->withToken($staffToken)->getJson('/api/dashboard')->assertUnauthorized();
+        Sanctum::actingAs($staff->fresh());
+        $this->getJson('/api/dashboard')->assertForbidden();
+        $this->postJson('/api/transactions', [])->assertForbidden();
+        $this->assertDatabaseCount('transactions', 0);
     }
 }

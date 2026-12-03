@@ -26,8 +26,8 @@ class BusinessWorkflowTest extends TestCase
             'name' => 'Business Owner',
             'email' => 'owner@example.test',
             'business_name' => 'Toko Contoh',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'StrongPass123!',
+            'password_confirmation' => 'StrongPass123!',
         ];
 
         $this->getJson('/api/setup/status')->assertOk()->assertJsonPath('owner_setup_required', true);

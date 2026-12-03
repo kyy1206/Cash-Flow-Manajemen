@@ -4,16 +4,16 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Category;
-use App\Models\Transaction;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class CategoryController extends Controller
 {
     public function index(Request $request)
     {
         $categories = Category::query()
-            ->withCount('budgets')
+            ->withCount(['budgets', 'transactions', 'expenseRequests'])
             ->orderBy('name')
             ->get();
 
@@ -26,7 +26,12 @@ class CategoryController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255', 'unique:categories,name'],
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('categories', 'name')->where('business_id', $request->user()->business_id),
+            ],
             'icon' => ['sometimes', 'string', 'max:24'],
             'color' => ['sometimes', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'description' => ['nullable', 'string', 'max:500'],
@@ -62,7 +67,9 @@ class CategoryController extends Controller
                 'required',
                 'string',
                 'max:255',
-                Rule::unique('categories', 'name')->ignore($category->id),
+                Rule::unique('categories', 'name')
+                    ->where('business_id', $request->user()->business_id)
+                    ->ignore($category->id),
             ],
             'icon' => ['sometimes', 'string', 'max:24'],
             'color' => ['sometimes', 'regex:/^#[0-9A-Fa-f]{6}$/'],
@@ -70,6 +77,15 @@ class CategoryController extends Controller
             'type' => ['sometimes', 'required', 'in:income,expense'],
             'requires_approval' => ['sometimes', 'boolean'],
         ]);
+
+        if (isset($validated['type']) && $validated['type'] !== $category->type
+            && ($category->budgets()->exists()
+                || $category->transactions()->exists()
+                || $category->expenseRequests()->exists())) {
+            throw ValidationException::withMessages([
+                'type' => ['Jenis kategori tidak dapat diubah setelah digunakan pada anggaran, transaksi, atau pengajuan.'],
+            ]);
+        }
 
         $category->update($validated);
 
@@ -82,9 +98,11 @@ class CategoryController extends Controller
 
     public function destroy(Request $request, Category $category)
     {
-        if ($category->budgets()->exists() || Transaction::query()->where('category_id', $category->id)->exists()) {
+        if ($category->budgets()->exists()
+            || $category->transactions()->exists()
+            || $category->expenseRequests()->exists()) {
             return response()->json([
-                'message' => 'Kategori masih digunakan oleh transaksi atau anggaran.',
+                'message' => 'Kategori masih digunakan oleh transaksi, pengajuan, atau anggaran.',
             ], 409);
         }
 

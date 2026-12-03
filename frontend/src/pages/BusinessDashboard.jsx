@@ -396,8 +396,8 @@ function BusinessDashboard() {
   const statusLabel = { owner: 'OWNER', supervisor: 'SUPERVISOR', staff: 'STAFF' }[user?.role] ?? 'PENGGUNA';
 
   const decideRequest = async (id, decision) => {
-    const note = decision === 'reject' ? window.prompt('Tuliskan alasan penolakan:') : '';
-    if (decision === 'reject' && !note?.trim()) return;
+    const note = decision === 'reject' ? window.prompt('Tuliskan alasan penolakan:')?.trim() ?? '' : '';
+    if (decision === 'reject' && !note) return;
     setBusyRequestId(id);
     setActionError('');
     try {
@@ -748,8 +748,8 @@ function BusinessDashboard() {
           <div className="staff-page-heading">
             <div>
               <span className="staff-eyebrow">RUANG KERJA OPERASIONAL</span>
-              <h1>Dashboard Kasir & Pencatatan Staf</h1>
-              <p>Kelola pemasukan harian gerai, catat kas kecil, dan pantau pengajuan operasional.</p>
+              <h1>Dashboard Operasional Staf</h1>
+              <p>Catat transaksi harian usaha, pantau biaya, dan tindak lanjuti pengajuan operasional.</p>
             </div>
             <div className="staff-page-actions">
               <input
@@ -778,7 +778,7 @@ function BusinessDashboard() {
               <span className="staff-quick-icon sales">↗</span>
               <span className="staff-quick-text">
                 <strong>Catat Penjualan Harian</strong>
-                <small>Omset kasir, QRIS, atau transfer</small>
+                <small>Penjualan tunai, QRIS, atau transfer</small>
               </span>
             </Link>
             <Link to="/transactions" className="staff-quick-card">
@@ -886,7 +886,7 @@ function BusinessDashboard() {
                             </span>
                           </div>
                           <div className="staff-request-meta">
-                            {item.category?.name ?? 'Tanpa kategori'} · {item.wallet?.name ?? 'Kas gerai'} · {item.created_at ? new Date(item.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : 'Hari ini'}
+                            {item.category?.name ?? 'Tanpa kategori'} · {item.wallet?.name ?? 'Kas usaha'} · {item.created_at ? new Date(item.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : 'Hari ini'}
                           </div>
                           {item.description && <p className="staff-request-desc">{item.description}</p>}
                           {item.status === 'approved' && (
@@ -933,7 +933,7 @@ function BusinessDashboard() {
                   <div className="staff-empty-state">
                     <span>✓</span>
                     <strong>Tidak ada pengajuan aktif</strong>
-                    <p>Semua pengajuan operasional kasir telah selesai diproses.</p>
+                    <p>Semua pengajuan biaya Staff telah selesai diproses.</p>
                   </div>
                 )}
               </section>
@@ -957,7 +957,7 @@ function BusinessDashboard() {
                       <div>
                         <strong>{transaction.description || transaction.merchant || transaction.category || 'Transaksi'}</strong>
                         <small style={{ display: 'block', color: '#64748b', fontSize: '8px' }}>
-                          {transaction.date} · {transaction.wallet ?? 'Kas gerai'} · {transaction.category ?? 'Umum'}
+                          {transaction.date} · {transaction.wallet ?? 'Kas usaha'} · {transaction.category ?? 'Umum'}
                         </small>
                       </div>
                       <strong className={transaction.transaction_type === 'expense' ? 'negative' : 'positive'}>
@@ -981,7 +981,7 @@ function BusinessDashboard() {
                 <header className="staff-panel-heading">
                   <div>
                     <span className="staff-eyebrow">SUMBER DANA AKTIF</span>
-                    <h2>Kas Operasional Gerai</h2>
+                    <h2>Kas & Rekening Usaha</h2>
                   </div>
                   <Link to="/wallets" aria-label="Lihat kas">Detail →</Link>
                 </header>
@@ -1005,7 +1005,7 @@ function BusinessDashboard() {
               <section className="staff-panel staff-side-panel">
                 <header className="staff-panel-heading">
                   <div>
-                    <span className="staff-eyebrow">TUTUP SHIFT & KASIR</span>
+                    <span className="staff-eyebrow">REKONSILIASI KAS</span>
                     <h2>Rekonsiliasi Kas Terakhir</h2>
                   </div>
                   <Link to="/reconciliations" aria-label="Buka rekonsiliasi">→</Link>
@@ -1015,7 +1015,7 @@ function BusinessDashboard() {
                     <span className={`staff-status-tag ${latestReconciliation.status}`}>
                       {latestReconciliation.status === 'pending' ? 'Menunggu Review Supervisor' : 'Sudah Direview'}
                     </span>
-                    <strong style={{ marginTop: '6px' }}>{latestReconciliation.wallet?.name ?? 'Kas Toko'}</strong>
+                    <strong style={{ marginTop: '6px' }}>{latestReconciliation.wallet?.name ?? 'Kas Usaha'}</strong>
                     <p>Tanggal hitung: {latestReconciliation.reconciled_at}</p>
                     <div className="staff-reconciliation-stats">
                       <div>
@@ -1042,7 +1042,7 @@ function BusinessDashboard() {
                 ) : (
                   <div className="staff-empty-state compact">
                     <strong>Belum ada hitung kas fisik</strong>
-                    <p>Lakukan hitung fisik di akhir shift untuk memastikan saldo kasir sesuai.</p>
+                    <p>Lakukan hitung fisik kas sesuai prosedur operasional usaha.</p>
                     <Link to="/reconciliations">Mulai Hitung Fisik Kas</Link>
                   </div>
                 )}
@@ -1109,7 +1109,7 @@ function BusinessDashboard() {
                 <div className="staff-modal-summary">
                   <strong>{payingRequest.purpose}</strong>
                   <p>
-                    Nominal: <b>{currency(payingRequest.amount)}</b> · Kas: <b>{payingRequest.wallet?.name ?? 'Kas gerai'}</b>
+                    Nominal: <b>{currency(payingRequest.amount)}</b> · Kas: <b>{payingRequest.wallet?.name ?? 'Kas usaha'}</b>
                   </p>
                 </div>
                 <form onSubmit={handlePaySubmit}>
@@ -1239,7 +1239,7 @@ function BusinessDashboard() {
                 <div className="business-section-heading"><h2>Aktivitas terbaru</h2><Link to="/transactions">Semua transaksi</Link></div>
                 <div className="business-wallet-list">
                   {(dashboard.recent_transactions ?? []).map((transaction) => <div className="business-wallet-row" key={transaction.id}>
-                    <span><strong>{transaction.description || transaction.category || 'Transaksi'}</strong><small>{transaction.date} · {transaction.wallet ?? 'Kas gerai'}</small></span>
+                    <span><strong>{transaction.description || transaction.category || 'Transaksi'}</strong><small>{transaction.date} · {transaction.wallet ?? 'Kas usaha'}</small></span>
                     <strong className={transaction.transaction_type === 'income' ? 'business-income' : transaction.transaction_type === 'expense' ? 'business-expense' : ''}>
                       {transaction.transaction_type === 'expense' ? '−' : transaction.transaction_type === 'income' ? '+' : '↔'} {currency(transaction.amount)}
                     </strong>

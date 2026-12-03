@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\PersonalAccessToken;
 
@@ -45,7 +46,7 @@ class UserController extends Controller
                 Rule::unique('users', 'email')->ignore($request->user()->id),
             ],
             'current_password' => ['required_with:password', 'string'],
-            'password' => ['sometimes', 'required', 'string', 'min:8', 'confirmed'],
+            'password' => ['sometimes', 'required', 'string', Password::min(8)->mixedCase()->numbers()->symbols(), 'confirmed'],
         ]);
 
         if (isset($validated['password']) && ! Hash::check($validated['current_password'], $request->user()->password)) {
@@ -124,7 +125,7 @@ class UserController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'role' => ['required', Rule::in(['supervisor', 'staff'])],
-            'password' => ['required', 'string', 'min:8'],
+            'password' => ['required', 'string', Password::min(8)->mixedCase()->numbers()->symbols()],
         ]);
 
         $user = User::create($validated + ['is_active' => true]);
@@ -148,10 +149,13 @@ class UserController extends Controller
             ],
             'role' => ['sometimes', 'required', Rule::in(['supervisor', 'staff'])],
             'is_active' => ['sometimes', 'required', 'boolean'],
-            'password' => ['sometimes', 'required', 'string', 'min:8'],
+            'password' => ['sometimes', 'required', 'string', Password::min(8)->mixedCase()->numbers()->symbols()],
         ]);
 
         $user->update($validated);
+        if (array_key_exists('is_active', $validated) && ! (bool) $validated['is_active']) {
+            $user->tokens()->delete();
+        }
         $this->audit($request, 'user.updated', $user, 'Owner mengubah akun pengguna');
 
         return response()->json(['data' => $user]);

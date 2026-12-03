@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
 import api from '../services/api';
+import PasswordRequirements from '../components/PasswordRequirements';
 import { notifyFinancialDataChanged } from '../services/financialDataEvents';
 import SupervisorFrame from '../components/SupervisorFrame';
 import BudgetManagement from './BudgetManagement';
@@ -9,6 +10,8 @@ import CategoryManagement from './CategoryManagement';
 import SupervisorDebtMonitoring from './SupervisorDebtMonitoring';
 import SupervisorWalletMonitoring from './SupervisorWalletMonitoring';
 import UserManagement from './UserManagement';
+import { MAX_AMOUNT, MIN_POSITIVE_AMOUNT } from '../utils/financialValidation';
+import { isPasswordValid } from '../utils/passwordPolicy';
 import './BusinessWorkspace.css';
 
 const today = () => {
@@ -482,6 +485,14 @@ function BusinessWorkspace() {
 
   const submit = async (event) => {
     event.preventDefault();
+    if (section === 'profile' && form.password && !isPasswordValid(form.password)) {
+      setError('Password belum memenuhi semua ketentuan.');
+      return;
+    }
+    if (section === 'profile' && form.password && form.password !== form.password_confirmation) {
+      setError('Konfirmasi password tidak cocok.');
+      return;
+    }
     const formElement = event.currentTarget;
     setSaving(true);
     setError('');
@@ -1090,7 +1101,7 @@ function BusinessWorkspace() {
             <select aria-label="Sumber kas/rekening pembayaran" value={debtPayment.wallet_id} onChange={(event) => setDebtPayment((value) => ({ ...value, wallet_id: event.target.value }))} required>
               {activeWallets.map((wallet) => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
             </select>
-            <input aria-label="Nominal pelunasan" type="number" min="0.01" max={item.remaining_amount} step="0.01" value={debtPayment.amount} onChange={(event) => setDebtPayment((value) => ({ ...value, amount: event.target.value }))} required />
+            <input aria-label="Nominal pelunasan" type="number" min={MIN_POSITIVE_AMOUNT} max={item.remaining_amount} step="0.01" value={debtPayment.amount} onChange={(event) => setDebtPayment((value) => ({ ...value, amount: event.target.value }))} required />
             <button className="business-button" type="submit" disabled={debtPaymentSaving}>{debtPaymentSaving ? 'Menyimpan…' : 'Simpan'}</button>
             <button className="business-button secondary" type="button" onClick={() => setDebtPayment(null)} disabled={debtPaymentSaving}>Batal</button>
           </form>
@@ -1454,10 +1465,10 @@ function BusinessWorkspace() {
                     {activeWallets.filter((wallet) => String(wallet.id) !== String(form.wallet_id)).map((wallet) => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
                   </select>
                 </Field>}
-                <Field label="Nominal"><input name="amount" type="number" min="1" step="0.01" value={form.amount ?? ''} onChange={setField} required /></Field>
-                <Field label="Merchant"><input name="merchant" value={form.merchant ?? ''} onChange={setField} /></Field>
-                <Field label="Metode pembayaran"><input name="payment_method" value={form.payment_method ?? ''} onChange={setField} /></Field>
-                <Field label="Keterangan"><input name="description" value={form.description ?? ''} onChange={setField} placeholder="Contoh: Penjualan harian" /></Field>
+                <Field label="Nominal"><input name="amount" type="number" min={MIN_POSITIVE_AMOUNT} max={MAX_AMOUNT} step="0.01" value={form.amount ?? ''} onChange={setField} required /></Field>
+                <Field label="Merchant"><input name="merchant" maxLength="255" value={form.merchant ?? ''} onChange={setField} /></Field>
+                <Field label="Metode pembayaran"><input name="payment_method" maxLength="100" value={form.payment_method ?? ''} onChange={setField} /></Field>
+                <Field label="Keterangan"><input name="description" maxLength="2000" value={form.description ?? ''} onChange={setField} placeholder="Contoh: Penjualan harian" /></Field>
               </div>
               {user?.role === 'staff' && <button className="business-button secondary" type="button" onClick={extractReceipt} disabled={processingReceipt || !receipt}>
                 {processingReceipt ? 'Membaca struk...' : 'Baca struk dengan OCR'}
@@ -1608,7 +1619,7 @@ function BusinessWorkspace() {
               <div className="business-form-grid">
                 <Field label="Nama sumber dana"><input name="name" value={form.name ?? ''} onChange={setField} required /></Field>
                 <Field label="Jenis"><select name="type" value={form.type ?? 'cash'} onChange={setField}><option value="cash">Kas tunai</option><option value="bank">Rekening bank</option><option value="other">Lainnya</option></select></Field>
-                {editingWalletId === null && <Field label="Saldo awal"><input name="opening_balance" type="number" min="0" step="0.01" value={form.opening_balance ?? ''} onChange={setField} required /></Field>}
+                {editingWalletId === null && <Field label="Saldo awal"><input name="opening_balance" type="number" min="0" max={MAX_AMOUNT} step="0.01" value={form.opening_balance ?? ''} onChange={setField} required /></Field>}
               </div>
               <button className="business-button" disabled={saving}>{saving ? 'Menyimpan...' : editingWalletId === null ? 'Tambah sumber dana' : 'Simpan perubahan'}</button>
               {editingWalletId !== null && <button className="business-button secondary" type="button" onClick={() => {
@@ -1731,7 +1742,7 @@ function BusinessWorkspace() {
               <div className="business-form-grid">
                 <Field label="Sumber"><select value={transfer.wallet_id} onChange={(event) => setTransfer((value) => ({ ...value, wallet_id: event.target.value }))} required><option value="">Pilih sumber</option>{activeWallets.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
                 <Field label="Tujuan"><select value={transfer.destination_wallet_id} onChange={(event) => setTransfer((value) => ({ ...value, destination_wallet_id: event.target.value }))} required><option value="">Pilih tujuan</option>{activeWallets.filter((item) => String(item.id) !== transfer.wallet_id).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
-                <Field label="Nominal"><input type="number" min="1" step="0.01" value={transfer.amount} onChange={(event) => setTransfer((value) => ({ ...value, amount: event.target.value }))} required /></Field>
+                <Field label="Nominal"><input type="number" min={MIN_POSITIVE_AMOUNT} max={MAX_AMOUNT} step="0.01" value={transfer.amount} onChange={(event) => setTransfer((value) => ({ ...value, amount: event.target.value }))} required /></Field>
                 <Field label="Tanggal"><input type="date" value={transfer.date} onChange={(event) => setTransfer((value) => ({ ...value, date: event.target.value }))} required /></Field>
                 <Field label="Keterangan"><input value={transfer.description} onChange={(event) => setTransfer((value) => ({ ...value, description: event.target.value }))} /></Field>
               </div>
@@ -2034,11 +2045,11 @@ function BusinessWorkspace() {
                 ? 'Perbarui rincian sesuai catatan Supervisor. Pengajuan akan kembali menunggu keputusan.'
                 : 'Pengajuan tidak mengurangi saldo. Catat pembayaran setelah disetujui dan benar-benar dibayarkan.'}</p>
               <div className="business-form-grid">
-                <Field label="Tujuan"><input name="purpose" value={form.purpose ?? ''} onChange={setField} required /></Field>
-                <Field label="Nominal"><input name="amount" type="number" min="1" step="0.01" value={form.amount ?? ''} onChange={setField} required /></Field>
+                <Field label="Tujuan"><input name="purpose" maxLength="500" value={form.purpose ?? ''} onChange={setField} required /></Field>
+                <Field label="Nominal"><input name="amount" type="number" min={MIN_POSITIVE_AMOUNT} max={MAX_AMOUNT} step="0.01" value={form.amount ?? ''} onChange={setField} required /></Field>
                 <Field label="Kategori"><select name="category_id" value={form.category_id ?? ''} onChange={setField}><option value="">Pilih kategori</option>{categories.filter((item) => item.type === 'expense').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
                 <Field label="Sumber dana"><select name="wallet_id" value={form.wallet_id ?? ''} onChange={setField} required><option value="">Pilih kas/rekening</option>{activeWallets.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
-                <Field label="Keterangan"><input name="description" value={form.description ?? ''} onChange={setField} /></Field>
+                <Field label="Keterangan"><input name="description" maxLength="2000" value={form.description ?? ''} onChange={setField} /></Field>
                 <Field label={resubmittingRequest ? 'Bukti baru (opsional; mengganti bukti lama)' : 'Bukti pendukung (opsional, PDF/JPG/PNG maks. 5 MB)'}><input name="attachment" type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={setField} /></Field>
               </div>
               <div className="business-actions">
@@ -2148,7 +2159,7 @@ function BusinessWorkspace() {
               <div className="business-form-grid">
                 <Field label="Jenis"><select name="type" value={form.type ?? 'receivable'} onChange={setField}><option value="payable">Utang usaha</option><option value="receivable">Piutang usaha</option></select></Field>
                 <Field label="Supplier / pelanggan"><input name="counterparty" value={form.counterparty ?? ''} onChange={setField} required maxLength="255" /></Field>
-                <Field label="Nominal awal"><input name="amount" type="number" min="0.01" step="0.01" value={form.amount ?? ''} onChange={setField} required /></Field>
+                <Field label="Nominal awal"><input name="amount" type="number" min={MIN_POSITIVE_AMOUNT} max={MAX_AMOUNT} step="0.01" value={form.amount ?? ''} onChange={setField} required /></Field>
                 <Field label="Jatuh tempo"><input name="due_date" type="date" value={form.due_date ?? ''} onChange={setField} /></Field>
                 <Field label="Catatan"><input name="description" value={form.description ?? ''} onChange={setField} maxLength="500" placeholder="Contoh: pembelian bahan baku" /></Field>
               </div>
@@ -2440,7 +2451,7 @@ function BusinessWorkspace() {
               <div className="business-form-grid">
                 <Field label="Kas/rekening"><select name="wallet_id" value={form.wallet_id ?? ''} onChange={setField} required><option value="">Pilih sumber dana</option>{activeWallets.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
                 <Field label="Tanggal"><input name="reconciled_at" type="date" value={form.reconciled_at || today()} onChange={setField} required /></Field>
-                <Field label="Saldo hasil hitung"><input name="counted_balance" type="number" min="0" step="0.01" value={form.counted_balance ?? ''} onChange={setField} required /></Field>
+                <Field label="Saldo hasil hitung"><input name="counted_balance" type="number" min="0" max={MAX_AMOUNT} step="0.01" value={form.counted_balance ?? ''} onChange={setField} required /></Field>
                 <Field label="Catatan"><input name="notes" value={form.notes ?? ''} onChange={setField} /></Field>
               </div>
               <button className="business-button" disabled={saving}>{saving ? 'Mengirim...' : resubmittingReconciliation ? 'Kirim ulang untuk review' : 'Kirim untuk review'}</button>
@@ -2527,6 +2538,7 @@ function BusinessWorkspace() {
             <Field label="Password baru"><input name="password" type="password" minLength="8" value={form.password ?? ''} onChange={setField} autoComplete="new-password" /></Field>
             <Field label="Konfirmasi password baru"><input name="password_confirmation" type="password" minLength="8" value={form.password_confirmation ?? ''} onChange={setField} autoComplete="new-password" /></Field>
           </div>
+          <PasswordRequirements password={form.password ?? ''} />
           <button className="business-button" disabled={saving}>Simpan profil</button>
         </form>}
 

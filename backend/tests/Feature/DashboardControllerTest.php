@@ -154,8 +154,11 @@ class DashboardControllerTest extends TestCase
         Sanctum::actingAs($otherUser);
 
         $this->getJson('/api/dashboard')->assertOk()
-            ->assertJsonPath('data.summary.budget_total', 5000000)
-            ->assertJsonPath('data.summary.spent_total', 100000)
+            ->assertJsonPath('data.plan', null)
+            ->assertJsonMissingPath('data.summary.budget_total')
+            ->assertJsonMissingPath('data.summary.spent_total')
+            ->assertJsonMissingPath('data.summary.daily_limit')
+            ->assertJsonCount(0, 'data.budget_categories')
             ->assertJsonCount(1, 'data.recent_transactions')
             ->assertJsonPath('data.recent_transactions.0.amount', 100000);
     }

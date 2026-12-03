@@ -57,6 +57,26 @@ class BudgetControllerTest extends TestCase
         $this->assertDatabaseCount('budgets', 0);
     }
 
+    public function test_category_budget_only_accepts_expense_categories(): void
+    {
+        $user = User::factory()->create();
+        $category = $user->categories()->create(['name' => 'Penjualan', 'type' => 'income']);
+        $plan = $user->monthlyPlans()->create([
+            'month' => 10,
+            'year' => 2026,
+            'total_budget' => 500000,
+        ]);
+        Sanctum::actingAs($user);
+
+        $this->postJson('/api/budgets', [
+            'monthly_plan_id' => $plan->id,
+            'category_id' => $category->id,
+            'amount' => 200000,
+        ])->assertUnprocessable()->assertJsonValidationErrors(['category_id']);
+
+        $this->assertDatabaseCount('budgets', 0);
+    }
+
     public function test_staff_cannot_change_the_shared_business_budget(): void
     {
         $owner = User::factory()->create();

@@ -56,8 +56,10 @@ const downloadCsv = (report, year, month) => {
     ['Total pemasukan', summary.selected_month_income],
     ['Total pengeluaran', summary.selected_month_total],
     ['Arus kas bersih', summary.selected_month_net_flow],
-    ['Target anggaran', summary.selected_month_budget],
-    ['Selisih anggaran', summary.budget_variance],
+    ...(report.scope === 'business' ? [
+      ['Target anggaran', summary.selected_month_budget],
+      ['Selisih anggaran', summary.budget_variance],
+    ] : []),
     [],
     ['Jenis', 'Kategori', formatPeriod(year, month), formatPeriod(report.previous_period.year, report.previous_period.month)],
     ...report.category_income.map((item) => [
@@ -84,6 +86,7 @@ const downloadCsv = (report, year, month) => {
 const Reports = () => {
   const { user } = useAuth();
   const isSupervisor = user?.role === 'supervisor';
+  const isStaff = user?.role === 'staff';
   const [year, setYear] = useState(currentDate.getFullYear());
   const [month, setMonth] = useState(currentDate.getMonth() + 1);
   const [report, setReport] = useState(null);
@@ -181,6 +184,7 @@ const Reports = () => {
   const maxDaily = Math.max(1, ...dailyCashFlow.map((item) => Math.max(item.income, item.expense)));
   const categoryTotal = categorySpending.reduce((total, item) => total + Number(item.total), 0);
   const insight = useMemo(() => {
+    if (report?.scope === 'own_activity') return 'Laporan ini hanya mencakup transaksi yang Anda catat.';
     if (!summary || summary.selected_month_budget <= 0) {
       return `Belum ada target anggaran untuk ${currentPeriodLabel}.`;
     }
@@ -188,7 +192,7 @@ const Reports = () => {
       return `Pengeluaran melebihi target sebesar ${currency(Math.abs(summary.budget_variance))}.`;
     }
     return `Pengeluaran masih di bawah target dengan sisa ${currency(summary.budget_variance)}.`;
-  }, [summary, currentPeriodLabel]);
+  }, [report, summary, currentPeriodLabel]);
 
   const renderCategoryRows = (rows, type, shareTotal) => (
     rows.length ? rows.map((row) => (
@@ -252,7 +256,7 @@ const Reports = () => {
           <>
             <p className="report-scope-note">
               {report.scope === 'own_activity'
-                ? 'Laporan menampilkan transaksi yang Anda catat. Target anggaran berasal dari rencana bersama usaha.'
+                ? 'Laporan hanya menampilkan transaksi yang Anda catat. Data anggaran bersama tidak ditampilkan.'
                 : 'Laporan mencakup transaksi keuangan terposting dari seluruh usaha.'}
               {isSupervisor && ' Data bersumber dari pencatatan transaksi aplikasi; bukan laporan POS, shift kasir, atau bukti nota fisik.'}
             </p>
@@ -305,7 +309,7 @@ const Reports = () => {
               </section>
             )}
 
-            <section className="report-summary-grid" aria-label="Ringkasan laporan">
+            <section className={`report-summary-grid ${isStaff ? 'report-summary-grid-staff' : ''}`} aria-label="Ringkasan laporan">
               <article className="report-summary-card">
                 <span className="report-card-label">Total pemasukan</span>
                 <strong>{currency(summary.selected_month_income)}</strong>
@@ -321,7 +325,7 @@ const Reports = () => {
                 <strong>{currency(summary.selected_month_net_flow)}</strong>
                 <small>{formatDifference(summary.selected_month_net_flow, summary.previous_month_net_flow)} dibanding bulan lalu</small>
               </article>
-              <article className="report-summary-card">
+              {!isStaff && <article className="report-summary-card">
                 <span className="report-card-label">Sisa / selisih anggaran</span>
                 <strong>{summary.selected_month_budget > 0 ? currency(Math.abs(summary.budget_variance)) : '—'}</strong>
                 <small>
@@ -329,7 +333,7 @@ const Reports = () => {
                     ? `${summary.budget_variance < 0 ? 'Melebihi target' : 'Tersisa dari'} ${currency(summary.selected_month_budget)}`
                     : 'Belum ada target anggaran'}
                 </small>
-              </article>
+              </article>}
             </section>
 
             <section className="report-panel report-pnl-panel">
@@ -415,7 +419,7 @@ const Reports = () => {
               <p className="report-chart-footnote">Angka di atas tiap kolom menunjukkan arus kas bersih. Pilih bulan untuk melihat rinciannya.</p>
             </section>
 
-            <section className="report-detail-grid">
+            <section className={`report-detail-grid ${isStaff ? 'report-detail-grid-staff' : ''}`}>
               <article className="report-panel">
                 <header className="report-panel-heading">
                   <div><span className="dashboard-eyebrow">DISTRIBUSI PENGELUARAN</span><h2>Per kategori · {selectedMonthLabel}</h2></div>
@@ -434,7 +438,7 @@ const Reports = () => {
                 ) : <p className="report-empty">Belum ada pengeluaran pada bulan ini.</p>}
               </article>
 
-              <article className="report-panel">
+              {!isStaff && <article className="report-panel">
                 <header className="report-panel-heading">
                   <div><span className="dashboard-eyebrow">ANGGARAN</span><h2>Target dan realisasi</h2></div>
                 </header>
@@ -447,7 +451,7 @@ const Reports = () => {
                   </div>
                 </div>
                 <p className="report-insight">{insight}</p>
-              </article>
+              </article>}
             </section>
 
             <section className="report-detail-grid report-secondary-grid">
