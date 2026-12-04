@@ -183,6 +183,42 @@ docker compose --env-file .env.docker down
 
 ## Persiapan deployment production
 
+### Azure VM dengan HTTPS dan Docker Compose
+
+Compose demo di atas tetap untuk testing terbatas. Untuk deployment publik, gunakan konfigurasi production terpisah berikut.
+
+1. Gunakan Static Public IP Azure dan buat DNS label pada IP tersebut, misalnya `aplikasi.<region>.cloudapp.azure.com`. Label DNS Azure memberi hostname tanpa perlu membeli domain. Pastikan hostname mengarah ke VM.
+2. Pada Azure Network Security Group, buka TCP `80` dan `443` untuk publik agar Caddy dapat menerima trafik dan memperoleh sertifikat HTTPS. Jangan buka port `3306`, `5173`, atau `8000`.
+3. Dari root repository di VM, salin template environment lalu isi `AZURE_HOSTNAME`, `APP_KEY`, `DB_PASSWORD`, dan `MYSQL_ROOT_PASSWORD` dengan nilai unik:
+
+   ```bash
+   cp deploy/azure-production.env.example .env.production
+   nano .env.production
+   ```
+
+   Buat APP_KEY dengan `printf 'base64:%s\n' "$(openssl rand -base64 32 | tr -d '\n')"` dan buat dua password database yang panjang serta berbeda. Jangan commit atau membagikan `.env.production`.
+4. Jalankan stack production:
+
+   ```bash
+   docker compose --env-file .env.production -f compose.production.yaml up --build -d
+   docker compose --env-file .env.production -f compose.production.yaml ps
+   docker compose --env-file .env.production -f compose.production.yaml logs --tail=100 backend caddy
+   ```
+
+   Caddy mengurus HTTPS otomatis untuk hostname Azure. Frontend dan API tersedia pada hostname yang sama; hanya port `80` dan `443` yang dipublikasikan. Migrasi dijalankan saat backend mulai. Database tidak di-seed otomatis; buat Owner melalui halaman `/register`.
+5. Untuk update manual setelah push ke Git:
+
+   ```bash
+   git pull origin main
+   docker compose --env-file .env.production -f compose.production.yaml up --build -d
+   ```
+
+   Pastikan branch sesuai dengan branch yang Anda gunakan. Jangan jalankan `docker compose down -v`, karena dapat menghapus data database dan sertifikat pada volume.
+
+Konfigurasi production menggunakan PHP-FPM, Nginx untuk frontend/API, dan Caddy sebagai TLS reverse proxy. Data MySQL, file aplikasi, dan sertifikat HTTPS disimpan pada named volumes. Tetap jadwalkan backup database/volume secara terpisah.
+
+### Hosting frontend dan backend terpisah
+
 Frontend dan backend dapat di-host terpisah. Domain provider belum ditentukan di repository ini, jadi sesuaikan URL dan aturan fallback SPA pada platform yang dipilih.
 
 ### Backend

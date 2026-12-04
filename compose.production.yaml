@@ -1,0 +1,121 @@
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-cash_flow}
+      MYSQL_USER: ${DB_USERNAME:-cash_flow_app}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env.production}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env.production}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - mysqladmin ping --host=127.0.0.1 --user=root --password="$${MYSQL_ROOT_PASSWORD}" --silent
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    networks:
+      - data
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.production
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_KEY: ${APP_KEY:?Set APP_KEY in .env.production}
+      APP_URL: https://${AZURE_HOSTNAME:?Set AZURE_HOSTNAME in .env.production}
+      FRONTEND_URL: https://${AZURE_HOSTNAME:?Set AZURE_HOSTNAME in .env.production}
+      LOG_CHANNEL: stderr
+      LOG_LEVEL: warning
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_DATABASE: ${DB_DATABASE:-cash_flow}
+      DB_USERNAME: ${DB_USERNAME:-cash_flow_app}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env.production}
+      SESSION_DRIVER: database
+      SESSION_SECURE_COOKIE: "true"
+      CACHE_STORE: database
+      QUEUE_CONNECTION: database
+      FILESYSTEM_DISK: local
+      MAIL_MAILER: log
+      TRUSTED_PROXIES: "*"
+      RECEIPT_OCR_API_KEY: ${RECEIPT_OCR_API_KEY:-}
+      RECEIPT_OCR_LANGUAGE: ${RECEIPT_OCR_LANGUAGE:-auto}
+      RECEIPT_OCR_ENGINE: ${RECEIPT_OCR_ENGINE:-2}
+    volumes:
+      - backend-storage:/var/www/html/storage
+    command:
+      - sh
+      - -c
+      - php artisan migrate --force && php artisan optimize && exec php-fpm -F
+    networks:
+      - data
+      - php
+
+  backend-web:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.nginx.production
+    restart: unless-stopped
+    depends_on:
+      - backend
+    expose:
+      - "80"
+    networks:
+      - php
+      - app
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.production
+      args:
+        VITE_API_URL: /api
+    restart: unless-stopped
+    depends_on:
+      - backend-web
+    expose:
+      - "80"
+    networks:
+      - app
+      - edge
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      AZURE_HOSTNAME: ${AZURE_HOSTNAME:?Set AZURE_HOSTNAME in .env.production}
+    depends_on:
+      - frontend
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - edge
+
+volumes:
+  mysql-data:
+  backend-storage:
+  caddy-data:
+  caddy-config:
+
+networks:
+  data:
+  php:
+  app:
+  edge:
