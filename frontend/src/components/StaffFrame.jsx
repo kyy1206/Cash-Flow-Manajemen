@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
 import '../pages/StaffDashboard.css';
@@ -16,7 +17,6 @@ const navigation = [
     links: [
       ['/wallets', '▤', 'Kas & Rekening Usaha'],
       ['/reconciliations', '✓', 'Hitung Fisik Kas'],
-      ['/debts', '⇄', 'Utang & Piutang'],
       ['/reports', '▥', 'Laporan Operasional'],
     ],
   },
@@ -32,14 +32,26 @@ const navigation = [
 const StaffFrame = ({ active, unreadCount = 0, onLogout, children }) => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
 
   const handleLogout = async () => {
-    if (onLogout) {
-      await onLogout();
-      return;
+    if (loggingOut) return;
+
+    setLogoutError('');
+    setLoggingOut(true);
+    try {
+      if (onLogout) {
+        await onLogout();
+        return;
+      }
+      await logout();
+      navigate('/login', { replace: true });
+    } catch {
+      setLogoutError('Gagal keluar dari akun. Coba lagi.');
+    } finally {
+      setLoggingOut(false);
     }
-    await logout();
-    navigate('/login', { replace: true });
   };
 
   return (
@@ -79,9 +91,6 @@ const StaffFrame = ({ active, unreadCount = 0, onLogout, children }) => {
             <strong>{user?.name}</strong>
             <small>Staf Operasional</small>
           </span>
-          <button type="button" title="Keluar" aria-label="Keluar" onClick={handleLogout}>
-            Keluar
-          </button>
         </div>
       </aside>
 
@@ -108,6 +117,15 @@ const StaffFrame = ({ active, unreadCount = 0, onLogout, children }) => {
             >
               <span>Notifikasi</span>{unreadCount > 0 && <b>{unreadCount}</b>}
             </Link>
+            <button
+              type="button"
+              className="staff-logout-button"
+              onClick={handleLogout}
+              disabled={loggingOut}
+              aria-label={loggingOut ? 'Sedang keluar dari akun' : 'Keluar dari akun'}
+            >
+              {loggingOut ? 'Keluar...' : 'Keluar'}
+            </button>
             <span className="staff-profile">
               <span>
                 <strong>{user?.name}</strong>
@@ -116,6 +134,7 @@ const StaffFrame = ({ active, unreadCount = 0, onLogout, children }) => {
             </span>
           </div>
         </header>
+        {logoutError && <div className="staff-alert error" role="alert">{logoutError}</div>}
         <div className="staff-page-content">{children}</div>
       </main>
     </div>

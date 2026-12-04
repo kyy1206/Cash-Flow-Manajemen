@@ -20,6 +20,14 @@ class NotificationController extends Controller
 
         $notificationService->syncUpcomingSubscriptionReminders($request->user());
         $userNotifications = $request->user()->notifications();
+        if ($request->user()->isRole('staff')) {
+            $userNotifications->whereNotIn('type', [
+                'debt_escalation',
+                'debt_follow_up',
+                'debt_approval_pending',
+                'debt_approval_decided',
+            ]);
+        }
         $unreadCount = (clone $userNotifications)->whereNull('read_at')->count();
         $summary = [
             'total' => (clone $userNotifications)->count(),
@@ -31,7 +39,7 @@ class NotificationController extends Controller
                 ->where('type', 'subscription_due')
                 ->count(),
             'debt_count' => (clone $userNotifications)
-                ->whereIn('type', ['debt_escalation', 'debt_follow_up'])
+                ->whereIn('type', ['debt_escalation', 'debt_follow_up', 'debt_approval_pending', 'debt_approval_decided'])
                 ->count(),
             'approval_count' => (clone $userNotifications)
                 ->whereIn('type', ['expense_request_pending', 'transaction_owner_review'])
@@ -51,7 +59,7 @@ class NotificationController extends Controller
         } elseif (($validated['category'] ?? 'all') === 'subscription') {
             $notifications->where('type', 'subscription_due');
         } elseif (($validated['category'] ?? 'all') === 'debt') {
-            $notifications->whereIn('type', ['debt_escalation', 'debt_follow_up']);
+            $notifications->whereIn('type', ['debt_escalation', 'debt_follow_up', 'debt_approval_pending', 'debt_approval_decided']);
         }
 
         if (($validated['status'] ?? 'all') === 'unread') {

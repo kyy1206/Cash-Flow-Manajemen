@@ -19,7 +19,7 @@ class AuthControllerTest extends TestCase
 
     public function test_initial_owner_setup_creates_a_hashed_password_and_token(): void
     {
-        $this->postJson('/api/setup/owner', [
+        $response = $this->postJson('/api/setup/owner', [
             'name' => 'Business Owner',
             'email' => 'owner@example.com',
             'business_name' => 'Toko Contoh',
@@ -41,6 +41,22 @@ class AuthControllerTest extends TestCase
 
         $user = User::where('email', 'owner@example.com')->firstOrFail();
         $this->assertTrue(Hash::check('StrongPass123!', $user->password));
+        $this->assertDatabaseCount('businesses', 1);
+        $this->assertDatabaseCount('wallets', 1);
+        $this->assertDatabaseHas('wallets', [
+            'created_by' => $user->id,
+            'name' => 'Kas Tunai',
+            'opening_balance' => 0,
+        ]);
+        $this->assertDatabaseCount('categories', 4);
+        $this->assertSame(2, Category::where('type', 'income')->count());
+        $this->assertSame(2, Category::where('type', 'expense')->count());
+
+        $this->withToken($response->json('token'))->getJson('/api/profile')->assertOk()
+            ->assertJsonPath('data.role', 'owner')
+            ->assertJsonPath('data.business.business_name', 'Toko Contoh');
+        $this->withToken($response->json('token'))->getJson('/api/users')->assertOk()
+            ->assertJsonCount(1, 'data');
     }
 
     public function test_multiple_owners_can_register_independent_businesses(): void
@@ -214,6 +230,13 @@ class AuthControllerTest extends TestCase
 
         $this->withToken($token)->postJson('/api/logout')->assertOk();
         $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_unauthenticated_api_requests_without_json_headers_return_401(): void
+    {
+        $this->get('/api/user')
+            ->assertUnauthorized()
+            ->assertJson(['message' => 'Unauthenticated.']);
     }
 
     public function test_deactivating_a_user_revokes_tokens_and_blocks_authenticated_requests(): void

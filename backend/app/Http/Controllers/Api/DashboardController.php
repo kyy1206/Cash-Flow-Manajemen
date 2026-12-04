@@ -156,7 +156,7 @@ class DashboardController extends Controller
             ->whereBetween('due_date', $obligationPeriod)
             ->when(
                 $request->user()->isRole('staff'),
-                fn (Builder $query) => $query->where('created_by', $request->user()->id),
+                fn (Builder $query) => $query->whereKey(-1),
             );
         $receivableDue = (float) (clone $upcomingObligationsQuery)->where('type', 'receivable')->sum('remaining_amount');
         $payableDue = (float) (clone $upcomingObligationsQuery)->where('type', 'payable')->sum('remaining_amount');

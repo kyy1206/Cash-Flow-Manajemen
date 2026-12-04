@@ -17,6 +17,8 @@ const notificationPresentation = {
   budget_adjustment_request: { label: 'Permintaan penyesuaian anggaran', category: 'budget', icon: '⇄', tone: 'general' },
   debt_escalation: { label: 'Tagihan supplier diteruskan', category: 'debt', icon: '⇢', tone: 'warning' },
   debt_follow_up: { label: 'Arahan follow-up piutang', category: 'debt', icon: '↗', tone: 'general' },
+  debt_approval_pending: { label: 'Persetujuan utang/piutang menunggu', category: 'debt', icon: '✓', tone: 'warning' },
+  debt_approval_decided: { label: 'Keputusan Owner atas utang/piutang', category: 'debt', icon: '✓', tone: 'general' },
   subscription_due: { label: 'Pengingat tagihan rutin', category: 'subscription', icon: '↻', tone: 'subscription' },
 };
 
@@ -191,8 +193,10 @@ const NotificationHistory = () => {
         <section className="notification-page-heading">
           <div>
             <p>{isSupervisor
-              ? 'Pantau pemberitahuan pengajuan dan rekonsiliasi, serta peringatan anggaran dan utang/piutang yang memerlukan perhatian Supervisor.'
-              : 'Pantau peringatan anggaran, tagihan rutin, serta eskalasi dan arahan utang/piutang yang ditujukan ke akun Anda.'}</p>
+              ? 'Pantau pemberitahuan pengajuan dan rekonsiliasi, serta permintaan utang/piutang yang perlu ditindaklanjuti.'
+              : isOwner
+                ? 'Pantau peringatan anggaran, tagihan rutin, dan permintaan utang/piutang yang menunggu keputusan Anda.'
+                : 'Pantau pemberitahuan yang ditujukan ke akun Anda.'}</p>
           </div>
           <button
             type="button"
@@ -209,9 +213,9 @@ const NotificationHistory = () => {
           <strong>{isOwner ? 'Pemantauan Owner' : isSupervisor ? 'Ruang lingkup Supervisor' : 'Notifikasi akun'}</strong>
           <p>
             {isSupervisor
-              ? 'Feed berisi notifikasi aplikasi untuk approval, rekonsiliasi, anggaran, tagihan, serta utang/piutang. Tindakan keputusan tetap dilakukan pada halaman alurnya; kanal WhatsApp dan Push belum tersedia.'
+              ? 'Feed berisi notifikasi aplikasi untuk approval, rekonsiliasi, anggaran, tagihan, serta status permintaan utang/piutang. Tindakan pencatatan dilakukan pada halaman alurnya; kanal WhatsApp dan Push belum tersedia.'
               : isOwner
-              ? 'Daftar ini hanya memuat notifikasi akun Owner. Dari sini Owner dapat meninjau dan menandai notifikasi sebagai dibaca, bukan menyetujui atau menolak pengajuan.'
+              ? 'Daftar ini hanya memuat notifikasi akun Owner. Permintaan utang/piutang dapat disetujui atau ditolak pada halaman alurnya.'
               : 'Daftar ini hanya memuat notifikasi akun Anda.'} Belum ada deteksi fraud POS.
           </p>
         </section>
@@ -356,7 +360,7 @@ const NotificationHistory = () => {
                   const destination = presentation.category === 'budget'
                     ? (canViewBudgets ? '/budgets' : null)
                     : presentation.category === 'subscription' ? '/subscriptions'
-                      : presentation.category === 'debt' ? '/debts'
+                      : presentation.category === 'debt' ? (isOwner || isSupervisor ? '/debts' : null)
                         : presentation.category === 'approval'
                           ? notification.type.startsWith('transaction_owner_') ? '/transactions' : '/requests'
                           : presentation.category === 'reconciliation' ? '/reconciliations' : null;

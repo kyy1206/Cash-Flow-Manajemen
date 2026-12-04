@@ -888,6 +888,127 @@
   font-size: 9px;
 }
 
+.supervisor-debt-hero-actions,
+.supervisor-debt-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.supervisor-debt-request-form,
+.supervisor-debt-requests {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #e6ebf2;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 4px 18px rgb(26 45 74 / 5%);
+}
+
+.supervisor-debt-request-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.supervisor-debt-request-form h2,
+.supervisor-debt-request-form p,
+.supervisor-debt-form-actions {
+  grid-column: 1 / -1;
+}
+
+.supervisor-debt-request-form h2,
+.supervisor-debt-requests h2 {
+  margin: 0;
+  color: #203d8c;
+  font-size: 14px;
+}
+
+.supervisor-debt-request-form p {
+  margin: -8px 0 0;
+  color: #718097;
+  font-size: 9px;
+}
+
+.supervisor-debt-request-form label {
+  display: grid;
+  gap: 5px;
+  color: #63718a;
+  font-size: 9px;
+  font-weight: 750;
+}
+
+.supervisor-debt-request-form input,
+.supervisor-debt-note-field input,
+.supervisor-debt-note-field select {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 9px;
+  border: 1px solid #dfe5ef;
+  border-radius: 7px;
+  background: #fff;
+  color: #25334b;
+  font: inherit;
+  font-size: 10px;
+}
+
+.supervisor-debt-form-actions button,
+.supervisor-debt-request-row > button {
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid #203d8c;
+  border-radius: 7px;
+  background: #203d8c;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 750;
+}
+
+.supervisor-debt-form-actions button.secondary {
+  border-color: #dfe5ef;
+  background: #fff;
+  color: #52617a;
+}
+
+.supervisor-debt-request-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px;
+  border: 1px solid #edf0f5;
+  border-radius: 8px;
+}
+
+.supervisor-debt-request-row > div {
+  display: grid;
+  gap: 4px;
+}
+
+.supervisor-debt-request-row strong,
+.supervisor-debt-request-row span {
+  color: #31415b;
+  font-size: 9px;
+}
+
+.supervisor-debt-request-row small {
+  color: #748198;
+  font-size: 8px;
+}
+
+.supervisor-debt-status.pending {
+  color: #9c671d;
+}
+
+.supervisor-debt-status.approved {
+  color: #2d7148;
+}
+
+.supervisor-debt-status.rejected {
+  color: #a13838;
+}
+
 .supervisor-debt-page button:focus-visible,
 .supervisor-debt-page input:focus-visible,
 .supervisor-debt-page select:focus-visible,
@@ -933,8 +1054,27 @@
     padding: 15px;
   }
 
+  .supervisor-debt-hero-actions {
+    width: 100%;
+  }
+
   .supervisor-debt-export {
     width: 100%;
+  }
+
+  .supervisor-debt-request-form {
+    grid-template-columns: 1fr;
+  }
+
+  .supervisor-debt-request-form h2,
+  .supervisor-debt-request-form p,
+  .supervisor-debt-form-actions {
+    grid-column: auto;
+  }
+
+  .supervisor-debt-request-row {
+    align-items: flex-start;
+    flex-direction: column;
   }
 
   .supervisor-debt-kpis,

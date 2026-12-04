@@ -1,7 +1,7 @@
 <?php
 
-use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\EnsureActiveUser;
+use App\Http\Middleware\EnsureRole;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -20,6 +20,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'active' => EnsureActiveUser::class,
             'role' => EnsureRole::class,
         ]);
+        $middleware->redirectGuestsTo(
+            fn (Request $request) => $request->is('api/*') ? null : '/login',
+        );
         $middleware->api(prepend: [
             EnsureFrontendRequestsAreStateful::class,
         ]);

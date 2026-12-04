@@ -379,10 +379,15 @@
 }
 
 .owner-workspace .supervisor-notification-button > span {
-  display: inline-block;
+  display: none;
 }
 
-.owner-workspace .supervisor-notification-button:hover > span {
+.owner-workspace .supervisor-notification-button::before {
+  content: "\1F514";
+  display: block;
+}
+
+.owner-workspace .supervisor-notification-button:hover::before {
   animation: owner-bell-ring 480ms ease-in-out;
 }
 

@@ -60,7 +60,6 @@ const navigationByRole = {
     ] },
     { section: 'OPERASIONAL', links: [
       ['/wallets', '▤', 'Kas & Rekening'],
-      ['/debts', '⇄', 'Utang & Piutang'],
       ['/reconciliations', '✓', 'Rekonsiliasi'],
       ['/reports', '▥', 'Laporan'],
     ] },

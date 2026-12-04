@@ -5,9 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Debt;
+use App\Models\DebtApprovalRequest;
 use App\Models\DebtSupervisorAction;
 use App\Models\Notification;
-use App\Models\Transaction;
 use App\Models\Wallet;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -30,10 +30,12 @@ class DebtController extends Controller
         $sevenDaysAgo = $today->subDays(7)->startOfDay();
         $fourteenDaysAgo = $today->subDays(14)->startOfDay();
         $baseQuery = Debt::query()
-            ->when(
-                $request->user()->isRole('staff'),
-                fn ($query) => $query->where('created_by', $request->user()->id),
-            );
+            ->whereIn('created_by', function ($query) use ($request): void {
+                $query->select('id')
+                    ->from('users')
+                    ->where('business_id', $request->user()->business_id)
+                    ->whereIn('role', ['owner', 'supervisor', 'staff']);
+            });
 
         $summaryRow = (clone $baseQuery)->selectRaw(
             "COUNT(*) as total_count,
@@ -150,11 +152,7 @@ class DebtController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        abort_if(
-            $request->user()->isRole('supervisor'),
-            403,
-            'Supervisor hanya meninjau dan meneruskan catatan utang/piutang; pencatatan dilakukan oleh Owner atau Staff.',
-        );
+        abort_unless($request->user()->isRole('supervisor'), 403, 'Pencatatan utang/piutang diajukan oleh Supervisor.');
 
         $validated = $request->validate([
             'type' => ['required', 'in:receivable,payable'],
@@ -164,39 +162,49 @@ class DebtController extends Controller
             'due_date' => ['nullable', 'date_format:Y-m-d'],
         ]);
 
-        $debt = Debt::create([
-            'created_by' => $request->user()->id,
-            'type' => $validated['type'],
-            'counterparty' => $validated['counterparty'],
-            'description' => $validated['description'] ?? null,
-            'original_amount' => $validated['amount'],
-            'remaining_amount' => $validated['amount'],
-            'due_date' => $validated['due_date'] ?? null,
-            'status' => 'open',
+        $approval = DB::transaction(function () use ($request, $validated): DebtApprovalRequest {
+            $approval = DebtApprovalRequest::query()->create([
+                'request_type' => 'create_debt',
+                'requested_by' => $request->user()->id,
+                'type' => $validated['type'],
+                'counterparty' => $validated['counterparty'],
+                'description' => $validated['description'] ?? null,
+                'original_amount' => $validated['amount'],
+                'amount' => $validated['amount'],
+                'due_date' => $validated['due_date'] ?? null,
+                'status' => 'pending',
+            ]);
+            $ownerId = (int) ($request->user()->business?->owner_user_id ?? 0);
+            abort_if($ownerId === 0, 422, 'Owner usaha tidak ditemukan.');
+            Notification::query()->create([
+                'user_id' => $ownerId,
+                'notification_key' => 'debt-approval-pending:'.$approval->id,
+                'type' => 'debt_approval_pending',
+                'message' => sprintf(
+                    '%s mengajukan pencatatan %s %s sebesar Rp %s untuk persetujuan.',
+                    $request->user()->name,
+                    $validated['type'] === 'payable' ? 'utang' : 'piutang',
+                    $validated['counterparty'],
+                    number_format((float) $validated['amount'], 0, ',', '.'),
+                ),
+            ]);
+
+            return $approval;
+        });
+        $this->audit($request, 'debt.created_requested', null, 'Supervisor mengajukan pencatatan utang/piutang', [
+            'approval_request_id' => $approval->id,
         ]);
 
-        $this->audit($request, 'debt.created', $debt, 'Utang/piutang dicatat');
-
-        return response()->json(['data' => $debt], 201);
+        return response()->json([
+            'message' => 'Permintaan pencatatan dikirim kepada Owner untuk disetujui.',
+            'data' => $approval,
+        ], 201);
     }
 
-    public function settle(Request $request, Debt $debt): JsonResponse
+    public function requestSettlement(Request $request, Debt $debt): JsonResponse
     {
-        abort_if(
-            $request->user()->isRole('supervisor'),
-            403,
-            'Supervisor tidak mencatat pembayaran atau penerimaan kas.',
-        );
-        abort_if(
-            $request->user()->isRole('staff') && $debt->created_by !== $request->user()->id,
-            404,
-            'Utang/piutang tidak ditemukan.',
-        );
-        abort_if(
-            $debt->type === 'payable' && ! $request->user()->isRole('owner'),
-            403,
-            'Pembayaran utang supplier hanya dapat dicatat oleh Owner.',
-        );
+        abort_unless($request->user()->isRole('supervisor'), 403, 'Pengajuan pembayaran dibuat oleh Supervisor.');
+        abort_unless($debt->status === 'open', 409, 'Utang/piutang ini sudah lunas.');
 
         $validated = $request->validate([
             'wallet_id' => ['required', 'integer', 'exists:wallets,id'],
@@ -205,36 +213,48 @@ class DebtController extends Controller
             'description' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        $transaction = DB::transaction(function () use ($request, $debt, $validated): Transaction {
-            $lockedDebt = Debt::query()->lockForUpdate()->findOrFail($debt->id);
-            abort_unless($lockedDebt->status === 'open', 409, 'Utang/piutang ini sudah lunas.');
-            abort_if((float) $validated['amount'] > (float) $lockedDebt->remaining_amount, 422, 'Pembayaran melebihi sisa utang/piutang.');
+        abort_if((float) $validated['amount'] > (float) $debt->remaining_amount, 422, 'Pembayaran melebihi sisa utang/piutang.');
+        $wallet = Wallet::query()->whereKey($validated['wallet_id'])->where('is_active', true)->first();
+        abort_if($wallet === null, 422, 'Sumber dana tidak aktif.');
 
-            $wallet = Wallet::query()->whereKey($validated['wallet_id'])->where('is_active', true)->first();
-            abort_if($wallet === null, 422, 'Sumber dana tidak aktif.');
-
-            $remaining = round((float) $lockedDebt->remaining_amount - (float) $validated['amount'], 2);
-            $lockedDebt->update([
-                'remaining_amount' => $remaining,
-                'status' => $remaining === 0.0 ? 'settled' : 'open',
-            ]);
-
-            return Transaction::create([
-                'user_id' => $request->user()->id,
-                'wallet_id' => $wallet->id,
+        $approval = DB::transaction(function () use ($request, $debt, $validated): DebtApprovalRequest {
+            $approval = DebtApprovalRequest::query()->create([
+                'request_type' => 'settlement',
+                'debt_id' => $debt->id,
+                'requested_by' => $request->user()->id,
                 'amount' => $validated['amount'],
-                'description' => $validated['description'] ?? (($lockedDebt->type === 'receivable' ? 'Penerimaan piutang dari ' : 'Pembayaran utang kepada ').$lockedDebt->counterparty),
-                'date' => $validated['date'],
-                'transaction_type' => $lockedDebt->type === 'receivable' ? 'income' : 'expense',
-                'financial_status' => 'posted',
-                'status' => 'completed',
-                'source' => 'manual',
+                'wallet_id' => $validated['wallet_id'],
+                'payment_date' => $validated['date'],
+                'description' => $validated['description'] ?? null,
+                'status' => 'pending',
             ]);
+            $ownerId = (int) ($request->user()->business?->owner_user_id ?? 0);
+            abort_if($ownerId === 0, 422, 'Owner usaha tidak ditemukan.');
+            Notification::query()->create([
+                'user_id' => $ownerId,
+                'notification_key' => 'debt-approval-pending:'.$approval->id,
+                'type' => 'debt_approval_pending',
+                'message' => sprintf(
+                    '%s mengajukan %s Rp %s untuk %s agar disetujui.',
+                    $request->user()->name,
+                    $debt->type === 'receivable' ? 'penerimaan piutang' : 'pembayaran utang',
+                    number_format((float) $validated['amount'], 0, ',', '.'),
+                    $debt->counterparty,
+                ),
+            ]);
+
+            return $approval;
         });
 
-        $this->audit($request, 'debt.settled', $debt, 'Pembayaran utang/piutang dicatat');
+        $this->audit($request, 'debt.settlement_requested', $debt, 'Supervisor mengajukan pembayaran/penerimaan untuk persetujuan Owner', [
+            'approval_request_id' => $approval->id,
+            'amount' => $validated['amount'],
+        ]);
 
-        return response()->json(['data' => $transaction], 201);
+        return response()->json([
+            'message' => 'Permintaan pembayaran/penerimaan dikirim kepada Owner untuk disetujui.',
+            'data' => $approval,
+        ], 201);
     }
 
     public function storeSupervisorAction(Request $request, Debt $debt): JsonResponse
@@ -260,14 +280,14 @@ class DebtController extends Controller
             ]);
 
             if ($validated['action'] === 'follow_up') {
-                $debt->loadMissing('creator');
-                if ($debt->creator?->isRole('staff')) {
+                $ownerId = (int) ($request->user()->business?->owner_user_id ?? 0);
+                if ($ownerId !== 0) {
                     Notification::query()->create([
-                        'user_id' => $debt->creator->id,
+                        'user_id' => $ownerId,
                         'notification_key' => 'debt-follow-up:'.$action->id,
                         'type' => 'debt_follow_up',
                         'message' => sprintf(
-                            'Supervisor memberi arahan tindak lanjut piutang %s: %s',
+                            'Supervisor mencatat follow-up piutang %s: %s',
                             $debt->counterparty,
                             trim($validated['note']),
                         ),
@@ -348,13 +368,13 @@ class DebtController extends Controller
         ], 201);
     }
 
-    private function audit(Request $request, string $action, Debt $debt, string $description, array $newValues = []): void
+    private function audit(Request $request, string $action, ?Debt $debt, string $description, array $newValues = []): void
     {
         AuditLog::create([
             'user_id' => $request->user()->id,
             'action' => $action,
-            'auditable_type' => Debt::class,
-            'auditable_id' => $debt->id,
+            'auditable_type' => $debt ? Debt::class : DebtApprovalRequest::class,
+            'auditable_id' => $debt?->id ?? ($newValues['approval_request_id'] ?? null),
             'description' => $description,
             'new_values' => $newValues ?: null,
             'ip_address' => $request->ip(),

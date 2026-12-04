@@ -261,13 +261,14 @@ const ProfileSecurity = () => {
                   <li>Menyetujui, menolak, atau meminta perbaikan pengajuan pengeluaran.</li>
                   <li>Meninjau rekonsiliasi kas atau meminta hitung ulang.</li>
                   <li>Mengajukan rekomendasi penyesuaian anggaran.</li>
+                  <li>Mengajukan catatan utang/piutang dan pembayaran untuk persetujuan Owner, lalu mencatat pembayaran yang disetujui.</li>
                 </ul>
               </article>
               <article>
                 <strong className="restricted">Tidak dapat dilakukan</strong>
                 <ul>
                   <li>Mengelola akun sumber dana, transfer, anggota, atau pengaturan usaha.</li>
-                  <li>Mencatat, membayar, atau menyelesaikan utang/piutang.</li>
+                  <li>Menyetujui atau menolak permintaan utang/piutang dari Supervisor.</li>
                   <li>Mengubah saldo kas melalui hasil review rekonsiliasi.</li>
                   <li>Mengubah kebijakan approval atau mengelola akun Owner.</li>
                 </ul>

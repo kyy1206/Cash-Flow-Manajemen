@@ -7,6 +7,7 @@ import { notifyFinancialDataChanged } from '../services/financialDataEvents';
 import SupervisorFrame from '../components/SupervisorFrame';
 import BudgetManagement from './BudgetManagement';
 import CategoryManagement from './CategoryManagement';
+import DebtApprovalQueue from './DebtApprovalQueue';
 import SupervisorDebtMonitoring from './SupervisorDebtMonitoring';
 import SupervisorWalletMonitoring from './SupervisorWalletMonitoring';
 import UserManagement from './UserManagement';
@@ -204,7 +205,6 @@ function BusinessWorkspace() {
   const [walletTransactionCount, setWalletTransactionCount] = useState(0);
   const [exportingWalletTransactions, setExportingWalletTransactions] = useState(false);
   const [showWalletForm, setShowWalletForm] = useState(false);
-  const [showDebtForm, setShowDebtForm] = useState(false);
   const [showReconciliationForm, setShowReconciliationForm] = useState(false);
   const [resubmittingReconciliation, setResubmittingReconciliation] = useState(null);
   const [reconciliationDecision, setReconciliationDecision] = useState(null);
@@ -214,6 +214,7 @@ function BusinessWorkspace() {
   const [debtPaymentSaving, setDebtPaymentSaving] = useState(false);
   const [debtSummary, setDebtSummary] = useState(null);
   const [debtAlerts, setDebtAlerts] = useState([]);
+  const [debtApprovalRequests, setDebtApprovalRequests] = useState([]);
   const [debtFilters, setDebtFilters] = useState({
     type: 'all', status: 'open', due_period: 'all', search: '',
   });
@@ -332,9 +333,13 @@ function BusinessWorkspace() {
               },
             })] : []),
           ]);
+          const debtApprovalResponse = section === 'debts'
+            ? await api.get('/debt-approval-requests')
+            : null;
           if (active) {
             setWallets(responses[0].data.data);
             setCategories(responses[1].data.data);
+            if (debtApprovalResponse) setDebtApprovalRequests(debtApprovalResponse.data.data.data ?? []);
             if (section === 'wallets') {
               setWalletTransactions(responses[2].data.data.data ?? []);
               setWalletTransactionCount(responses[2].data.summary?.total_count ?? 0);
@@ -590,7 +595,6 @@ function BusinessWorkspace() {
       });
       setEditingWalletId(null);
       if (section === 'wallets') setShowWalletForm(false);
-      if (section === 'debts') setShowDebtForm(false);
       if (section === 'reconciliations') {
         setShowReconciliationForm(false);
         setResubmittingReconciliation(null);
@@ -727,18 +731,6 @@ function BusinessWorkspace() {
       return;
     }
     setDebtPayment({ id: debt.id, amount: String(debt.remaining_amount), wallet_id: String(activeWallets[0].id) });
-  };
-
-  const openDebtForm = (type) => {
-    setForm((current) => ({
-      ...current,
-      type,
-      counterparty: '',
-      amount: '',
-      due_date: '',
-      description: '',
-    }));
-    setShowDebtForm(true);
   };
 
   const submitDebtPayment = async (event, debt) => {
@@ -1096,7 +1088,7 @@ function BusinessWorkspace() {
           </span>
           <small>{item.due_date ? dateLabel(item.due_date) : 'Belum ditentukan'}</small>
         </div>,
-        item.status === 'open' ? debtPayment?.id === item.id ? (
+        isOwner ? '-' : item.status === 'open' ? debtPayment?.id === item.id ? (
           <form className="debt-payment-form" onSubmit={(event) => submitDebtPayment(event, item)}>
             <select aria-label="Sumber kas/rekening pembayaran" value={debtPayment.wallet_id} onChange={(event) => setDebtPayment((value) => ({ ...value, wallet_id: event.target.value }))} required>
               {activeWallets.map((wallet) => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
@@ -2119,6 +2111,8 @@ function BusinessWorkspace() {
         {section === 'debts' && isSupervisor && (
           <SupervisorDebtMonitoring
             debts={debtRows}
+            approvalRequests={debtApprovalRequests}
+            wallets={wallets}
             summary={debtSummary}
             alerts={debtAlerts}
             businessName={user?.business?.business_name}
@@ -2136,36 +2130,28 @@ function BusinessWorkspace() {
           />
         )}
 
-        {section === 'debts' && !isSupervisor && (
+        {section === 'debts' && isOwner && (
+          <DebtApprovalQueue
+            refreshKey={refresh}
+            onRefresh={() => setRefresh((value) => value + 1)}
+          />
+        )}
+
+        {section === 'debts' && isOwner && (
           <>
             <div className="owner-page-heading debt-page-heading">
               <div>
                 <span className="owner-kicker">BUKU PEMBANTU UTANG PIUTANG · AP / AR</span>
                 <h2>Manajemen Utang & Piutang Usaha</h2>
-                <p>Pantau sisa kewajiban, tagihan, serta jatuh tempo; setiap pelunasan dicatat sebagai transaksi kas yang dapat ditelusuri.</p>
+                <p>Tinjau sisa kewajiban dan jatuh tempo. Pencatatan baru maupun pembayaran hanya diproses melalui persetujuan Owner.</p>
               </div>
               <div className="owner-heading-actions">
                 <button className="business-button secondary" type="button" onClick={() => document.getElementById('debt-ledgers')?.scrollIntoView({ behavior: 'smooth' })}>Lihat buku</button>
                 <button className="business-button secondary" type="button" onClick={exportDebts} disabled={exportingDebts}>
                   {exportingDebts ? 'Menyiapkan ekspor…' : 'Ekspor CSV'}
                 </button>
-                <button className="business-button" type="button" onClick={() => openDebtForm('payable')}>＋ Catat utang</button>
-                <button className="business-button secondary" type="button" onClick={() => openDebtForm('receivable')}>＋ Catat piutang</button>
               </div>
             </div>
-            {showDebtForm && <form className="business-panel business-form owner-editor debt-editor" onSubmit={submit}>
-              <h2>{form.type === 'payable' ? 'Catat utang usaha' : 'Catat piutang usaha'}</h2>
-              <p>Pencatatan ini belum mengubah saldo kas. Saldo berubah saat pembayaran atau penerimaan dicatat.</p>
-              <div className="business-form-grid">
-                <Field label="Jenis"><select name="type" value={form.type ?? 'receivable'} onChange={setField}><option value="payable">Utang usaha</option><option value="receivable">Piutang usaha</option></select></Field>
-                <Field label="Supplier / pelanggan"><input name="counterparty" value={form.counterparty ?? ''} onChange={setField} required maxLength="255" /></Field>
-                <Field label="Nominal awal"><input name="amount" type="number" min={MIN_POSITIVE_AMOUNT} max={MAX_AMOUNT} step="0.01" value={form.amount ?? ''} onChange={setField} required /></Field>
-                <Field label="Jatuh tempo"><input name="due_date" type="date" value={form.due_date ?? ''} onChange={setField} /></Field>
-                <Field label="Catatan"><input name="description" value={form.description ?? ''} onChange={setField} maxLength="500" placeholder="Contoh: pembelian bahan baku" /></Field>
-              </div>
-              <button className="business-button" disabled={saving}>{saving ? 'Menyimpan…' : 'Simpan catatan'}</button>
-              <button className="business-button secondary" type="button" onClick={() => setShowDebtForm(false)}>Batal</button>
-            </form>}
             <div className="owner-metrics debt-metrics">
               <article><span>Total utang terbuka</span><strong>{currency(debtSummary?.payable_open_amount ?? 0)}</strong><small>{debtSummary?.payable_open_count ?? 0} catatan aktif</small></article>
               <article><span>Total piutang terbuka</span><strong>{currency(debtSummary?.receivable_open_amount ?? 0)}</strong><small>{debtSummary?.receivable_open_count ?? 0} catatan aktif</small></article>
@@ -2185,11 +2171,7 @@ function BusinessWorkspace() {
                   </div>
                   <div className="debt-alert-footer">
                     <span>Jatuh tempo {dateLabel(item.due_date)}</span>
-                    <button className="business-button secondary" type="button" onClick={() => {
-                      selectDebtTab({ type: item.type, status: 'open', due_period: 'all', search: '' });
-                      settleDebt(item);
-                      document.getElementById('debt-ledgers')?.scrollIntoView({ behavior: 'smooth' });
-                    }}>{item.type === 'payable' ? 'Catat pembayaran' : 'Catat penerimaan'}</button>
+                    <span className="business-muted">Menunggu alur persetujuan</span>
                   </div>
                 </article>
               ))}</div> : <p className="business-muted">Tidak ada tagihan terlambat atau yang jatuh tempo dalam 7 hari.</p>}

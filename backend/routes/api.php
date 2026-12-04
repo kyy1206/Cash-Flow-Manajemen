@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\BusinessSettingController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DebtController;
+use App\Http\Controllers\Api\DebtApprovalRequestController;
 use App\Http\Controllers\Api\ExpenseRequestController;
 use App\Http\Controllers\Api\MonthlyPlanController;
 use App\Http\Controllers\Api\NotificationController;
@@ -78,9 +79,15 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('/expense-requests/{expenseRequest}/request-revision', [ExpenseRequestController::class, 'requestRevision'])->middleware('role:supervisor');
     Route::post('/expense-requests/{expenseRequest}/resubmit', [ExpenseRequestController::class, 'resubmit'])->middleware('role:staff');
     Route::post('/expense-requests/{expenseRequest}/pay', [ExpenseRequestController::class, 'pay'])->middleware('role:staff');
-    Route::get('/debts', [DebtController::class, 'index']);
-    Route::post('/debts', [DebtController::class, 'store']);
-    Route::post('/debts/{debt}/settle', [DebtController::class, 'settle']);
+    Route::middleware('role:owner,supervisor')->group(function () {
+        Route::get('/debts', [DebtController::class, 'index']);
+        Route::get('/debt-approval-requests', [DebtApprovalRequestController::class, 'index']);
+        Route::post('/debt-approval-requests/{debtApprovalRequest}/approve', [DebtApprovalRequestController::class, 'approve'])->middleware('role:owner');
+        Route::post('/debt-approval-requests/{debtApprovalRequest}/reject', [DebtApprovalRequestController::class, 'reject'])->middleware('role:owner');
+        Route::post('/debt-approval-requests/{debtApprovalRequest}/record', [DebtApprovalRequestController::class, 'record'])->middleware('role:supervisor');
+        Route::post('/debts', [DebtController::class, 'store'])->middleware('role:supervisor');
+        Route::post('/debts/{debt}/settlement-requests', [DebtController::class, 'requestSettlement'])->middleware('role:supervisor');
+    });
     Route::post('/debts/{debt}/supervisor-actions', [DebtController::class, 'storeSupervisorAction'])->middleware('role:supervisor');
     Route::post('/debts/{debt}/escalate', [DebtController::class, 'escalateToOwner'])->middleware('role:supervisor');
     Route::get('/reconciliations', [ReconciliationController::class, 'index']);

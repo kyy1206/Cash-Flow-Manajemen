@@ -197,7 +197,7 @@
   font-weight: 750;
 }
 
-.staff-account > span:nth-child(2) {
+.staff-account > span {
   min-width: 0;
   flex: 1;
 }
@@ -215,23 +215,6 @@
   font-size: 9px;
 }
 
-.staff-account button {
-  min-width: 44px;
-  height: 30px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: #64748b;
-  cursor: pointer;
-  font-size: 9px;
-}
-
-.staff-account button:hover {
-  background: #f1f5f9;
-  color: #0f172a;
-}
-
 .staff-main {
   min-width: 0;
   flex: 1;
@@ -239,6 +222,7 @@
 
 .staff-topbar {
   display: flex;
+  flex-wrap: wrap;
   min-height: 62px;
   align-items: center;
   justify-content: space-between;
@@ -263,8 +247,39 @@
 
 .staff-topbar-actions {
   display: flex;
+  min-width: 0;
+  flex: 1 1 540px;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+}
+
+.staff-logout-button {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  border: 1px solid #fecdd3;
+  border-radius: 5px;
+  background: #fff1f2;
+  color: #be123c;
+  cursor: pointer;
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.staff-logout-button:hover:not(:disabled) {
+  border-color: #fda4af;
+  background: #ffe4e6;
+  color: #9f1239;
+}
+
+.staff-logout-button:disabled {
+  cursor: wait;
+  opacity: 0.7;
 }
 
 .staff-online {
@@ -1222,6 +1237,7 @@
     align-items: flex-start;
   }
   .staff-topbar-actions {
+    flex: initial;
     flex-wrap: wrap;
     width: 100%;
   }
@@ -1272,7 +1288,7 @@
 .staff-nav-link,
 .staff-action-link,
 .staff-notification-button,
-.staff-account button,
+.staff-logout-button,
 .staff-button,
 .staff-pay-button,
 .staff-quick-card,
@@ -1352,7 +1368,7 @@
 .staff-pay-button:hover,
 .staff-action-link:hover,
 .staff-notification-button:hover,
-.staff-account button:hover,
+.staff-logout-button:hover:not(:disabled),
 .staff-modal-close:hover {
   transform: translateY(-1px);
 }
@@ -1361,7 +1377,7 @@
 .staff-pay-button:active,
 .staff-action-link:active,
 .staff-notification-button:active,
-.staff-account button:active,
+.staff-logout-button:active:not(:disabled),
 .staff-modal-close:active,
 .staff-quick-card:active {
   transform: scale(0.98);
@@ -1370,7 +1386,7 @@
 .staff-nav-link:focus-visible,
 .staff-action-link:focus-visible,
 .staff-notification-button:focus-visible,
-.staff-account button:focus-visible,
+.staff-logout-button:focus-visible,
 .staff-button:focus-visible,
 .staff-pay-button:focus-visible,
 .staff-quick-card:focus-visible,

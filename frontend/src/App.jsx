@@ -30,13 +30,21 @@ function App() {
               </ProtectedRoute>
             }
           />
-          {['transactions', 'wallets', 'requests', 'debts', 'reconciliations'].map((path) => (
+          {['transactions', 'wallets', 'requests', 'reconciliations'].map((path) => (
             <Route
               key={path}
               path={`/${path}`}
               element={<ProtectedRoute><BusinessWorkspace /></ProtectedRoute>}
             />
           ))}
+          <Route
+            path="/debts"
+            element={
+              <ProtectedRoute roles={['owner', 'supervisor']}>
+                <BusinessWorkspace />
+              </ProtectedRoute>
+            }
+          />
           {['users'].map((path) => (
             <Route
               key={path}

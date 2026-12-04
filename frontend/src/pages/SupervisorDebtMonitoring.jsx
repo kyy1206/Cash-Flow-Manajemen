@@ -45,6 +45,8 @@ const dueStatus = (debt) => {
 
 const SupervisorDebtMonitoring = ({
   debts,
+  approvalRequests = [],
+  wallets = [],
   summary,
   alerts,
   businessName,
@@ -65,6 +67,8 @@ const SupervisorDebtMonitoring = ({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [debtForm, setDebtForm] = useState(null);
+  const [settlementForm, setSettlementForm] = useState(null);
 
   const payableDueSoon = Number(summary?.payable_overdue_amount ?? 0)
     + Number(summary?.payable_due_0_7_amount ?? 0);
@@ -74,6 +78,75 @@ const SupervisorDebtMonitoring = ({
     { label: 'Lebih dari 14 hari', value: Number(summary?.receivable_age_15_plus_amount ?? 0), tone: 'overdue' },
   ];
   const currentTab = filters.type === 'payable' ? 'payable' : filters.type === 'receivable' ? 'receivable' : 'all';
+  const activeWallets = wallets.filter((wallet) => wallet.is_active);
+
+  const submitDebtRequest = async (event) => {
+    event.preventDefault();
+    if (!debtForm) return;
+    setSaving(true);
+    setError('');
+    setNotice('');
+    const formData = new FormData(event.currentTarget);
+    try {
+      await api.post('/debts', {
+        type: debtForm.type,
+        counterparty: formData.get('counterparty'),
+        amount: Number(formData.get('amount')),
+        due_date: formData.get('due_date') || null,
+        description: formData.get('description') || null,
+      });
+      setDebtForm(null);
+      setNotice('Permintaan pencatatan dikirim kepada Owner untuk disetujui.');
+      onRefresh();
+    } catch (requestError) {
+      setError(requestError.response?.data?.errors
+        ? Object.values(requestError.response.data.errors).flat()[0]
+        : requestError.response?.data?.message ?? 'Permintaan pencatatan gagal dikirim.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submitSettlementRequest = async (event) => {
+    event.preventDefault();
+    if (!settlementForm) return;
+    setSaving(true);
+    setError('');
+    setNotice('');
+    const formData = new FormData(event.currentTarget);
+    try {
+      await api.post(`/debts/${settlementForm.debt.id}/settlement-requests`, {
+        wallet_id: Number(formData.get('wallet_id')),
+        amount: Number(formData.get('amount')),
+        date: formData.get('date'),
+        description: formData.get('description') || null,
+      });
+      setSettlementForm(null);
+      setNotice('Permintaan pembayaran/penerimaan dikirim kepada Owner untuk disetujui.');
+      onRefresh();
+    } catch (requestError) {
+      setError(requestError.response?.data?.errors
+        ? Object.values(requestError.response.data.errors).flat()[0]
+        : requestError.response?.data?.message ?? 'Permintaan pembayaran/penerimaan gagal dikirim.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const recordApprovedSettlement = async (approval) => {
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      await api.post(`/debt-approval-requests/${approval.id}/record`);
+      setNotice('Pembayaran/penerimaan dicatat dan saldo diperbarui.');
+      onRefresh();
+    } catch (requestError) {
+      setError(requestError.response?.data?.message ?? 'Pembayaran/penerimaan gagal dicatat.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const openActionDialog = (debt, action) => {
     setError('');
@@ -137,14 +210,34 @@ const SupervisorDebtMonitoring = ({
             <span>{businessName || 'Usaha'}</span>
           </div>
           <h1>Utang &amp; Piutang Operasional</h1>
-          <p>Periksa catatan jatuh tempo, dokumentasikan verifikasi/follow-up, dan teruskan tagihan supplier kepada Owner tanpa mengeksekusi pembayaran.</p>
+          <p>Ajukan catatan dan pembayaran kepada Owner untuk disetujui, lalu catat pembayaran yang sudah disetujui.</p>
         </div>
-        <button type="button" className="supervisor-debt-export" onClick={onExport} disabled={exporting}>
-          <span aria-hidden="true">↓</span>{exporting ? 'Menyiapkan ekspor…' : 'Unduh laporan CSV'}
-        </button>
+        <div className="supervisor-debt-hero-actions">
+          <button type="button" className="supervisor-debt-export" onClick={() => setDebtForm({ type: 'payable' })}>＋ Ajukan utang</button>
+          <button type="button" className="supervisor-debt-export" onClick={() => setDebtForm({ type: 'receivable' })}>＋ Ajukan piutang</button>
+          <button type="button" className="supervisor-debt-export" onClick={onExport} disabled={exporting}>
+            <span aria-hidden="true">↓</span>{exporting ? 'Menyiapkan ekspor…' : 'Unduh laporan CSV'}
+          </button>
+        </div>
       </header>
 
       {notice && <div className="supervisor-debt-notice" role="status">{notice}</div>}
+      {error && <div className="supervisor-debt-modal-error" role="alert">{error}</div>}
+
+      {debtForm && (
+        <form className="supervisor-debt-request-form" onSubmit={submitDebtRequest}>
+          <h2>Ajukan {debtForm.type === 'payable' ? 'utang supplier' : 'piutang pelanggan'}</h2>
+          <p>Catatan baru hanya masuk ke buku setelah disetujui Owner.</p>
+          <label>Supplier / pelanggan<input name="counterparty" required maxLength={255} /></label>
+          <label>Nominal<input name="amount" type="number" min="0.01" max="9999999999999.99" step="0.01" required /></label>
+          <label>Jatuh tempo<input name="due_date" type="date" /></label>
+          <label>Keterangan<input name="description" maxLength={500} /></label>
+          <div className="supervisor-debt-form-actions">
+            <button type="submit" disabled={saving}>{saving ? 'Mengirim…' : 'Kirim ke Owner'}</button>
+            <button type="button" className="secondary" onClick={() => setDebtForm(null)} disabled={saving}>Batal</button>
+          </div>
+        </form>
+      )}
 
       <section className="supervisor-debt-kpis" aria-label="Ringkasan utang dan piutang">
         <article className="supervisor-debt-kpi">
@@ -172,10 +265,34 @@ const SupervisorDebtMonitoring = ({
       <section className="supervisor-debt-policy">
         <span className="supervisor-debt-policy-icon" aria-hidden="true">⌑</span>
         <div>
-          <strong>Prosedur pengawasan · Supervisor bukan eksekutor pembayaran</strong>
-          <p>Supervisor mencatat hasil pemeriksaan tagihan supplier, memberi arahan follow-up piutang kepada PIC, dan meneruskan tagihan kepada Owner. Supervisor tidak mencatat pelunasan atau penerimaan kas. Sistem ini belum menyimpan file faktur atau surat jalan; catatan pemeriksaan tidak menggantikan pemeriksaan dokumen fisik.</p>
+          <strong>Prosedur · persetujuan Owner wajib</strong>
+          <p>Supervisor mengajukan catatan utang/piutang dan setiap pembayaran/penerimaan. Owner menyetujui atau menolak. Setelah pembayaran disetujui, Supervisor mencatatnya agar transaksi masuk ke kas dan sisa utang/piutang diperbarui.</p>
         </div>
-        <span className="supervisor-debt-role-badge">REVIEW-ONLY</span>
+        <span className="supervisor-debt-role-badge">OWNER APPROVAL</span>
+      </section>
+
+      <section className="supervisor-debt-requests">
+        <header className="supervisor-debt-section-heading">
+          <div><span className="supervisor-debt-section-kicker">ALUR PERSETUJUAN</span><h2>Status permintaan</h2></div>
+          <span className="supervisor-debt-record-count">{approvalRequests.length} permintaan</span>
+        </header>
+        {approvalRequests.length ? approvalRequests.map((item) => {
+          const isSettlement = item.request_type === 'settlement';
+          const canRecord = isSettlement && item.status === 'approved' && !item.recorded_at;
+          return (
+            <article className="supervisor-debt-request-row" key={item.id}>
+              <div>
+                <strong>{isSettlement ? 'Pembayaran/penerimaan' : `Catatan baru · ${item.type === 'payable' ? 'utang' : 'piutang'}`}</strong>
+                <span>{isSettlement ? item.debt?.counterparty : item.counterparty} · {currency(item.amount)}</span>
+                {item.decision_note && <small>{item.decision_note}</small>}
+                {item.status === 'pending' && <small>Menunggu keputusan Owner</small>}
+              </div>
+              <span className={`supervisor-debt-status ${item.status}`}>{item.status === 'approved' ? 'Disetujui' : item.status === 'rejected' ? 'Ditolak' : 'Menunggu Owner'}</span>
+              {canRecord && <button type="button" onClick={() => recordApprovedSettlement(item)} disabled={saving}>Catat pembayaran</button>}
+              {isSettlement && item.recorded_at && <small>Sudah dicatat</small>}
+            </article>
+          );
+        }) : <p className="supervisor-debt-insight-empty">Belum ada permintaan utang/piutang.</p>}
       </section>
 
       <div className="supervisor-debt-tabs" role="tablist" aria-label="Pilih buku utang atau piutang">
@@ -307,12 +424,16 @@ const SupervisorDebtMonitoring = ({
                           <button type="button" onClick={() => openDetails(debt)}>Lihat catatan</button>
                           {debt.status === 'open' && debt.type === 'payable' && (
                             <>
+                              <button type="button" className="primary" onClick={() => setSettlementForm({ debt, amount: String(debt.remaining_amount) })} disabled={!activeWallets.length}>Ajukan pembayaran</button>
                               <button type="button" onClick={() => openActionDialog(debt, 'verification')}>Beri catatan</button>
                               {canEscalate && !escalation && <button type="button" className="primary" onClick={() => openActionDialog(debt, 'escalation')}>Eskalasi ke Owner</button>}
                             </>
                           )}
                           {debt.status === 'open' && debt.type === 'receivable' && (
-                            <button type="button" onClick={() => openActionDialog(debt, 'follow_up')}>Catat follow-up</button>
+                            <>
+                              <button type="button" className="primary" onClick={() => setSettlementForm({ debt, amount: String(debt.remaining_amount) })} disabled={!activeWallets.length}>Ajukan penerimaan</button>
+                              <button type="button" onClick={() => openActionDialog(debt, 'follow_up')}>Catat follow-up</button>
+                            </>
                           )}
                         </div>
                       </td>
@@ -326,7 +447,7 @@ const SupervisorDebtMonitoring = ({
           <div className="supervisor-debt-empty">
             <span aria-hidden="true">✓</span>
             <strong>Tidak ada catatan yang cocok</strong>
-            <p>Ubah filter atau pilih tab buku lainnya. Supervisor tidak membuat catatan utang/piutang baru.</p>
+            <p>Ubah filter atau pilih tab buku lainnya. Ajukan catatan baru melalui tombol di atas.</p>
           </div>
         )}
 
@@ -394,6 +515,30 @@ const SupervisorDebtMonitoring = ({
           </ul>
         </section>
       </div>
+
+      {settlementForm && (
+        <div className="supervisor-debt-modal-backdrop">
+          <form className="supervisor-debt-modal" onSubmit={submitSettlementRequest} role="dialog" aria-modal="true" aria-labelledby="debt-settlement-title">
+            <header><div><span className="supervisor-debt-section-kicker">PERLU PERSETUJUAN OWNER</span><h2 id="debt-settlement-title">Ajukan {settlementForm.debt.type === 'payable' ? 'pembayaran utang' : 'penerimaan piutang'}</h2></div></header>
+            <p className="supervisor-debt-modal-context">{settlementForm.debt.counterparty} · sisa {currency(settlementForm.debt.remaining_amount)}</p>
+            <label className="supervisor-debt-note-field">Sumber kas/rekening
+              <select name="wallet_id" required defaultValue={activeWallets[0]?.id}>
+                {activeWallets.map((wallet) => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
+              </select>
+            </label>
+            <label className="supervisor-debt-note-field">Nominal
+              <input name="amount" type="number" min="0.01" max={settlementForm.debt.remaining_amount} step="0.01" value={settlementForm.amount} onChange={(event) => setSettlementForm((current) => ({ ...current, amount: event.target.value }))} required />
+            </label>
+            <label className="supervisor-debt-note-field">Tanggal transaksi<input name="date" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required /></label>
+            <label className="supervisor-debt-note-field">Keterangan<input name="description" maxLength={500} /></label>
+            <p className="supervisor-debt-modal-hint">Saldo kas belum berubah. Owner akan menerima permintaan untuk disetujui.</p>
+            <footer>
+              <button type="button" className="secondary" onClick={() => setSettlementForm(null)} disabled={saving}>Batal</button>
+              <button type="submit" disabled={saving || !activeWallets.length}>{saving ? 'Mengirim…' : 'Kirim ke Owner'}</button>
+            </footer>
+          </form>
+        </div>
+      )}
 
       {dialog && (
         <div className="supervisor-debt-modal-backdrop" onMouseDown={(event) => {

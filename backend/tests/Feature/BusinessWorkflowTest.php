@@ -597,24 +597,32 @@ class BusinessWorkflowTest extends TestCase
         [$owner, $wallet] = $this->business();
         Sanctum::actingAs($owner);
 
-        $payable = $this->postJson('/api/debts', [
+        $supervisor = User::factory()->create(['role' => 'supervisor', 'business_id' => $owner->business_id]);
+        $payable = Debt::create([
+            'created_by' => $owner->id,
             'type' => 'payable',
             'counterparty' => 'Supplier Bahan',
             'description' => 'Tepung dan mentega',
-            'amount' => 100000,
+            'original_amount' => 100000,
+            'remaining_amount' => 100000,
             'due_date' => now()->addDays(2)->toDateString(),
-        ])->assertCreated()->json('data.id');
-        $receivable = $this->postJson('/api/debts', [
+        ])->id;
+        $receivable = Debt::create([
+            'created_by' => $owner->id,
             'type' => 'receivable',
             'counterparty' => 'Klien Katering',
-            'amount' => 50000,
+            'original_amount' => 50000,
+            'remaining_amount' => 50000,
             'due_date' => now()->subDay()->toDateString(),
-        ])->assertCreated()->json('data.id');
-        $this->postJson('/api/debts', [
+        ])->id;
+        Debt::create([
+            'created_by' => $owner->id,
             'type' => 'payable',
             'counterparty' => 'Supplier Tanpa Tempo',
-            'amount' => 20000,
-        ])->assertCreated();
+            'original_amount' => 20000,
+            'remaining_amount' => 20000,
+            'status' => 'open',
+        ]);
         Debt::create([
             'created_by' => $owner->id,
             'type' => 'receivable',
@@ -656,65 +664,79 @@ class BusinessWorkflowTest extends TestCase
             ->assertJsonPath('data.total', 1)
             ->assertJsonPath('data.data.0.id', $payable);
 
-        $this->postJson("/api/debts/{$payable}/settle", [
+        Sanctum::actingAs($supervisor);
+        $settlementId = (int) $this->postJson("/api/debts/{$payable}/settlement-requests", [
             'wallet_id' => $wallet->id,
             'amount' => 25000,
             'date' => now()->toDateString(),
-        ])->assertCreated()->assertJsonPath('data.transaction_type', 'expense');
+        ])->assertCreated()->json('data.id');
+        $this->assertDatabaseHas('debts', ['id' => $payable, 'remaining_amount' => 100000, 'status' => 'open']);
+        Sanctum::actingAs($owner);
+        $this->postJson("/api/debt-approval-requests/{$settlementId}/approve", [])->assertOk();
+        Sanctum::actingAs($supervisor);
+        $this->postJson("/api/debt-approval-requests/{$settlementId}/record")
+            ->assertCreated()->assertJsonPath('data.transaction_type', 'expense');
         $this->assertDatabaseHas('debts', ['id' => $payable, 'remaining_amount' => 75000, 'status' => 'open']);
         $this->getJson('/api/wallets')->assertJsonPath('data.0.balance', 175000);
-        $this->postJson("/api/debts/{$payable}/settle", [
+        $this->postJson("/api/debts/{$payable}/settlement-requests", [
             'wallet_id' => $wallet->id,
             'amount' => 75001,
             'date' => now()->toDateString(),
         ])->assertUnprocessable();
         $this->getJson('/api/wallets')->assertJsonPath('data.0.balance', 175000);
 
-        $this->postJson("/api/debts/{$payable}/settle", [
+        $settlementId = (int) $this->postJson("/api/debts/{$payable}/settlement-requests", [
             'wallet_id' => $wallet->id,
             'amount' => 75000,
             'date' => now()->toDateString(),
-        ])->assertCreated();
+        ])->assertCreated()->json('data.id');
+        Sanctum::actingAs($owner);
+        $this->postJson("/api/debt-approval-requests/{$settlementId}/approve", [])->assertOk();
+        Sanctum::actingAs($supervisor);
+        $this->postJson("/api/debt-approval-requests/{$settlementId}/record")->assertCreated();
         $this->assertDatabaseHas('debts', ['id' => $payable, 'remaining_amount' => 0, 'status' => 'settled']);
         $this->getJson('/api/wallets')->assertJsonPath('data.0.balance', 100000);
 
-        $this->postJson("/api/debts/{$receivable}/settle", [
+        $settlementId = (int) $this->postJson("/api/debts/{$receivable}/settlement-requests", [
             'wallet_id' => $wallet->id,
             'amount' => 10000,
             'date' => now()->toDateString(),
-        ])->assertCreated()->assertJsonPath('data.transaction_type', 'income');
+        ])->assertCreated()->json('data.id');
+        Sanctum::actingAs($owner);
+        $this->postJson("/api/debt-approval-requests/{$settlementId}/approve", [])->assertOk();
+        Sanctum::actingAs($supervisor);
+        $this->postJson("/api/debt-approval-requests/{$settlementId}/record")
+            ->assertCreated()->assertJsonPath('data.transaction_type', 'income');
         $this->assertDatabaseHas('debts', ['id' => $receivable, 'remaining_amount' => 40000, 'status' => 'open']);
         $this->getJson('/api/wallets')->assertJsonPath('data.0.balance', 110000);
     }
 
-    public function test_staff_only_lists_and_settles_debts_they_created(): void
+    public function test_staff_cannot_view_or_create_debts(): void
     {
         [$owner, $wallet] = $this->business();
-        Sanctum::actingAs($owner);
-        $ownerDebt = $this->postJson('/api/debts', [
+        $ownerDebt = Debt::create([
+            'created_by' => $owner->id,
             'type' => 'payable',
             'counterparty' => 'Private supplier record',
-            'amount' => 25000,
-        ])->assertCreated()->json('data.id');
+            'original_amount' => 25000,
+            'remaining_amount' => 25000,
+            'status' => 'open',
+        ])->id;
 
         $staff = User::factory()->create(['role' => 'staff', 'business_id' => $owner->business_id]);
         Sanctum::actingAs($staff);
-        $this->getJson('/api/debts')
-            ->assertOk()
-            ->assertJsonPath('data.total', 0)
-            ->assertJsonPath('summary.total_count', 0);
+        $this->getJson('/api/debts')->assertForbidden();
         $this->postJson("/api/debts/{$ownerDebt}/settle", [
             'wallet_id' => $wallet->id,
             'amount' => 25000,
             'date' => now()->toDateString(),
         ])->assertNotFound();
-
         $this->postJson('/api/debts', [
             'type' => 'receivable',
             'counterparty' => 'Staff-created receivable',
             'amount' => 10000,
-        ])->assertCreated();
-        $this->getJson('/api/debts')->assertJsonPath('data.total', 1);
+        ])->assertForbidden();
+        $this->assertDatabaseCount('debts', 1);
     }
 
     public function test_posted_transaction_cannot_be_deleted_and_can_only_be_reversed_once(): void
