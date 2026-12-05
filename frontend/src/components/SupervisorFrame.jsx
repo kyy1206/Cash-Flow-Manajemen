@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
 import StaffFrame from './StaffFrame';
@@ -74,6 +74,7 @@ const SupervisorFrame = ({ active, unreadCount = 0, onLogout, children }) => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [logoutError, setLogoutError] = useState('');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const role = user?.role ?? 'staff';
   const roleLabel = { owner: 'Owner', supervisor: 'Supervisor', staff: 'Staff' }[role];
   const navigation = navigationByRole[role] ?? navigationByRole.staff;
@@ -81,6 +82,22 @@ const SupervisorFrame = ({ active, unreadCount = 0, onLogout, children }) => {
   const actionPath = role === 'supervisor' ? '/requests' : '/transactions';
   const chromeScopeClass = role === 'owner' ? undefined : 'owner-workspace owner-chrome-scope';
   const businessName = user?.business?.business_name ?? 'Nama usaha belum tersedia';
+
+  useEffect(() => {
+    if (!mobileNavOpen) return undefined;
+
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setMobileNavOpen(false);
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', closeOnEscape);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [mobileNavOpen]);
 
   const handleLogout = async () => {
     setLogoutError('');
@@ -106,11 +123,27 @@ const SupervisorFrame = ({ active, unreadCount = 0, onLogout, children }) => {
 
   return (
     <div className={role === 'owner' ? 'supervisor-app owner-workspace' : 'supervisor-app'}>
+      {mobileNavOpen && (
+        <button
+          type="button"
+          className="supervisor-mobile-nav-backdrop"
+          aria-label="Tutup menu navigasi"
+          onClick={() => setMobileNavOpen(false)}
+        />
+      )}
       <div className={chromeScopeClass}>
-        <aside className="supervisor-sidebar">
+        <aside id="supervisor-navigation-drawer" className={`supervisor-sidebar${mobileNavOpen ? ' is-mobile-open' : ''}`}>
           <Link to="/dashboard" className="supervisor-brand">
             <img className="supervisor-brand-mark" src="/bocor-halus-mark.png" alt="" />
           </Link>
+          <button
+            type="button"
+            className="supervisor-mobile-nav-close"
+            aria-label="Tutup menu navigasi"
+            onClick={() => setMobileNavOpen(false)}
+          >
+            <span aria-hidden="true">×</span>
+          </button>
           <div className="supervisor-business-chip"><span>{businessName}</span></div>
           <nav className="supervisor-navigation" aria-label={`Navigasi ${roleLabel.toLowerCase()}`}>
             {navigation.map((group) => (
@@ -122,6 +155,7 @@ const SupervisorFrame = ({ active, unreadCount = 0, onLogout, children }) => {
                     to={path}
                     className={`supervisor-nav-link ${active === path.slice(1) ? 'active' : ''}`}
                     aria-current={active === path.slice(1) ? 'page' : undefined}
+                    onClick={() => setMobileNavOpen(false)}
                   >
                     {label}
                     {path === '/notifications' && unreadCount > 0 && <b>{unreadCount}</b>}
@@ -149,6 +183,16 @@ const SupervisorFrame = ({ active, unreadCount = 0, onLogout, children }) => {
         <div className={chromeScopeClass}>
           <header className="supervisor-topbar">
             <div className="owner-topbar-business" title={businessName}>
+              <button
+                type="button"
+                className="supervisor-mobile-nav-toggle"
+                aria-label={mobileNavOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
+                aria-controls="supervisor-navigation-drawer"
+                aria-expanded={mobileNavOpen}
+                onClick={() => setMobileNavOpen((open) => !open)}
+              >
+                <span aria-hidden="true">{mobileNavOpen ? '×' : '☰'}</span>
+              </button>
               <strong>{businessName}</strong>
               <span className="owner-topbar-session">{role === 'supervisor' ? 'Pengawasan aktif' : 'Sesi aktif'}</span>
             </div>

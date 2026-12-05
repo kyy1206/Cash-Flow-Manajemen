@@ -203,8 +203,9 @@
 }
 
 .owner-workspace .supervisor-account button:hover {
-  background: #edf2fb;
-  color: #174bb8;
+  border-color: #b91c1c;
+  background: #b91c1c;
+  color: #fff;
   transform: translateX(2px);
 }
 
@@ -721,6 +722,11 @@
   .owner-workspace .owner-topbar-actions {
     width: 100%;
     justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+
+  .owner-workspace .owner-topbar-actions > * {
+    min-height: 40px;
   }
 }
 
@@ -830,5 +836,136 @@
   .owner-workspace .owner-profile-link:hover > i,
   .owner-workspace .owner-profile-link:hover .owner-profile-arrow {
     transform: none;
+  }
+}
+
+.supervisor-mobile-nav-toggle,
+.supervisor-mobile-nav-close,
+.supervisor-mobile-nav-backdrop {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .supervisor-app .supervisor-sidebar {
+    position: fixed;
+    z-index: 60;
+    inset: 0 auto 0 0;
+    display: flex;
+    width: min(86vw, 300px);
+    max-width: calc(100vw - 48px);
+    height: 100vh;
+    height: 100dvh;
+    flex-basis: auto;
+    flex-direction: column;
+    padding: 16px 13px 12px;
+    overflow: hidden;
+    border: 0;
+    box-shadow: 16px 0 40px rgb(15 23 42 / 18%);
+    transform: translateX(-105%);
+    transition: transform 220ms ease, visibility 220ms ease;
+    visibility: hidden;
+  }
+
+  .supervisor-app .supervisor-sidebar.is-mobile-open {
+    transform: translateX(0);
+    visibility: visible;
+  }
+
+  .supervisor-app .supervisor-brand {
+    margin: 0 42px 10px 0;
+  }
+
+  .supervisor-app .supervisor-mobile-nav-close {
+    position: absolute;
+    top: 24px;
+    right: 14px;
+    display: grid;
+    width: 36px;
+    height: 36px;
+    place-items: center;
+    border: 1px solid #e6eaf1;
+    border-radius: 9px;
+    background: #fff;
+    color: #536078;
+    cursor: pointer;
+    font: inherit;
+    font-size: 22px;
+  }
+
+  .supervisor-app .supervisor-business-chip {
+    display: flex;
+    margin: 8px 0 14px;
+  }
+
+  .supervisor-app .supervisor-authority-note {
+    display: grid;
+    flex: 0 0 auto;
+    margin: auto 0 8px;
+  }
+
+  .supervisor-app .supervisor-account {
+    display: flex;
+    flex: 0 0 auto;
+  }
+
+  .supervisor-app .supervisor-navigation {
+    display: grid;
+    min-height: 0;
+    flex: 1 1 0;
+    gap: 14px;
+    overflow-y: auto;
+    padding-bottom: 12px;
+  }
+
+  .supervisor-app .supervisor-nav-group {
+    display: grid;
+    gap: 3px;
+  }
+
+  .supervisor-app .supervisor-nav-heading {
+    display: block;
+  }
+
+  .supervisor-app .supervisor-nav-link {
+    min-height: 42px;
+    padding: 8px 10px;
+    white-space: normal;
+  }
+
+  .supervisor-mobile-nav-backdrop {
+    position: fixed;
+    z-index: 50;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: rgb(15 23 42 / 42%);
+    cursor: pointer;
+  }
+
+  .supervisor-app .supervisor-mobile-nav-toggle {
+    display: grid;
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    place-items: center;
+    border: 1px solid #e2e7f1;
+    border-radius: 10px;
+    background: #fff;
+    color: #174bb8;
+    cursor: pointer;
+    font: inherit;
+    font-size: 20px;
+  }
+
+  .supervisor-app .owner-topbar-business {
+    width: 100%;
+    align-self: stretch;
+  }
+
+  .supervisor-app .owner-topbar-business strong {
+    min-width: 0;
+    flex: 1;
   }
 }

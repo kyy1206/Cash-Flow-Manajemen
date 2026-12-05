@@ -1691,7 +1691,7 @@
   font-size: 9px;
 }
 
-.budget-target-form {
+.budget-target-editor .finance-target-form {
   display: flex;
   align-items: flex-end;
   gap: 8px;
@@ -2361,18 +2361,26 @@
   }
 
   .budget-target-editor.is-visible {
-    align-items: flex-start;
+    align-items: stretch;
+    flex-direction: column;
   }
 
-  .budget-target-form {
+  .budget-target-editor.is-visible .finance-target-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     width: 100%;
-    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 10px;
   }
 
   .budget-target-editor .finance-target-form .finance-field,
   .budget-target-editor .finance-target-form .finance-input-prefix {
     width: 100%;
     min-width: 0;
+  }
+
+  .budget-target-editor.is-visible .finance-target-form > button {
+    width: 100%;
   }
 
   .budget-panel-heading {

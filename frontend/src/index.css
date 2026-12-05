@@ -52,8 +52,12 @@
 
 body {
   margin: 0;
-  min-width: 320px;
+  min-width: 0;
   min-height: 100vh;
+}
+
+html {
+  overflow-x: clip;
 }
 
 #root {

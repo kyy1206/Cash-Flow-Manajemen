@@ -741,6 +741,8 @@ function BusinessDashboard() {
     const pendingCount = staffRequests.filter((item) => item.status === 'pending').length;
     const approvedCount = staffRequests.filter((item) => item.status === 'approved').length;
     const activeRequests = staffRequests.slice(0, 6);
+    const cashWallets = (dashboard?.wallets ?? []).filter((wallet) => wallet.type === 'cash');
+    const cashBalance = cashWallets.reduce((total, wallet) => total + Number(wallet.balance || 0), 0);
 
     return (
       <StaffFrame active="dashboard" unreadCount={unreadCount}>
@@ -853,6 +855,29 @@ function BusinessDashboard() {
                 Realisasikan pembayaran <span>→</span>
               </Link>
             </article>
+          </section>
+
+          <section className="staff-cash-balance-card" aria-label="Saldo kas tunai usaha">
+            <div className="staff-cash-balance-summary">
+              <span className="staff-cash-balance-icon" aria-hidden="true">▤</span>
+              <div>
+                <span className="staff-eyebrow">SALDO USAHA TERKINI</span>
+                <h2>Kas Tunai</h2>
+                <strong>{dashboard ? currency(cashBalance) : '—'}</strong>
+                <p>
+                  {dashboard
+                    ? cashWallets.length
+                      ? `${cashWallets.length} kas aktif · saldo dari transaksi terposting`
+                      : 'Belum ada kas tunai aktif.'
+                    : 'Saldo kas tunai sedang dimuat.'}
+                </p>
+              </div>
+            </div>
+            <nav className="staff-cash-balance-actions" aria-label="Aksi kas tunai">
+              <Link to="/transactions">Catat transaksi <span aria-hidden="true">→</span></Link>
+              <Link to="/reconciliations">Hitung fisik kas <span aria-hidden="true">→</span></Link>
+              <Link to="/wallets">Detail sumber dana <span aria-hidden="true">→</span></Link>
+            </nav>
           </section>
 
           {/* Main Content Grid */}

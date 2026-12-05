@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
 import '../pages/StaffDashboard.css';
@@ -34,6 +34,23 @@ const StaffFrame = ({ active, unreadCount = 0, onLogout, children }) => {
   const navigate = useNavigate();
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState('');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return undefined;
+
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setMobileNavOpen(false);
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', closeOnEscape);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [mobileNavOpen]);
 
   const handleLogout = async () => {
     if (loggingOut) return;
@@ -56,10 +73,26 @@ const StaffFrame = ({ active, unreadCount = 0, onLogout, children }) => {
 
   return (
     <div className="staff-app">
-      <aside className="staff-sidebar">
+      {mobileNavOpen && (
+        <button
+          type="button"
+          className="staff-mobile-nav-backdrop"
+          aria-label="Tutup menu navigasi"
+          onClick={() => setMobileNavOpen(false)}
+        />
+      )}
+      <aside id="staff-navigation-drawer" className={`staff-sidebar${mobileNavOpen ? ' is-mobile-open' : ''}`}>
         <Link to="/dashboard" className="staff-brand">
           <img className="staff-brand-mark" src="/bocor-halus-mark.png" alt="" />
         </Link>
+        <button
+          type="button"
+          className="staff-mobile-nav-close"
+          aria-label="Tutup menu navigasi"
+          onClick={() => setMobileNavOpen(false)}
+        >
+          <span aria-hidden="true">×</span>
+        </button>
         <div className="staff-business-chip">
           Operasional staf aktif
         </div>
@@ -73,6 +106,7 @@ const StaffFrame = ({ active, unreadCount = 0, onLogout, children }) => {
                   to={path}
                   className={`staff-nav-link ${active === path.slice(1) ? 'active' : ''}`}
                   aria-current={active === path.slice(1) ? 'page' : undefined}
+                  onClick={() => setMobileNavOpen(false)}
                 >
                   {label}
                   {path === '/notifications' && unreadCount > 0 && <b>{unreadCount}</b>}
@@ -91,12 +125,30 @@ const StaffFrame = ({ active, unreadCount = 0, onLogout, children }) => {
             <strong>{user?.name}</strong>
             <small>Staf Operasional</small>
           </span>
+          <button
+            type="button"
+            className="staff-sidebar-logout"
+            onClick={handleLogout}
+            disabled={loggingOut}
+          >
+            {loggingOut ? 'Keluar...' : 'Keluar'}
+          </button>
         </div>
       </aside>
 
       <main className="staff-main">
         <header className="staff-topbar">
           <div className="staff-topbar-brand">
+            <button
+              type="button"
+              className="staff-mobile-nav-toggle"
+              aria-label={mobileNavOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
+              aria-controls="staff-navigation-drawer"
+              aria-expanded={mobileNavOpen}
+              onClick={() => setMobileNavOpen((open) => !open)}
+            >
+              <span aria-hidden="true">{mobileNavOpen ? '×' : '☰'}</span>
+            </button>
             <strong>Bocor Halus</strong>
             <span>PORTAL OPERASIONAL · Pencatatan Harian</span>
           </div>

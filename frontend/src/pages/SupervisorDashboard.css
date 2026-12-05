@@ -113,8 +113,8 @@
 .supervisor-account > span:nth-child(2) { min-width: 0; flex: 1; }
 .supervisor-account strong { overflow: hidden; color: #35425a; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .supervisor-account small { color: #8490a3; font-size: 9px; }
-.supervisor-account button { min-width: 44px; height: 28px; padding: 0 6px; border: 0; border-radius: 5px; background: transparent; color: #68768c; cursor: pointer; font-size: 9px; }
-.supervisor-account button:hover { background: #f0f3f8; }
+.supervisor-account button { min-width: 64px; height: 32px; padding: 0 10px; border: 1px solid #dc2626; border-radius: 6px; background: #dc2626; color: #fff; cursor: pointer; font-size: 9px; font-weight: 750; }
+.supervisor-account button:hover { border-color: #b91c1c; background: #b91c1c; }
 
 .supervisor-main { min-width: 0; flex: 1; }
 .supervisor-topbar { display: flex; min-height: 62px; align-items: center; justify-content: space-between; gap: 18px; padding: 9px 24px; border-bottom: 1px solid var(--supervisor-line); background: #fff; }
@@ -253,14 +253,6 @@
 
 @media (max-width: 700px) {
   .supervisor-app { display: block; }
-  .supervisor-sidebar { position: static; width: 100%; height: auto; padding: 10px 12px 8px; border-right: 0; border-bottom: 1px solid var(--supervisor-line); }
-  .supervisor-brand { margin-bottom: 8px; }
-  .supervisor-business-chip, .supervisor-authority-note, .supervisor-account { display: none; }
-  .supervisor-navigation { display: flex; flex: initial; gap: 0; overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; }
-  .supervisor-nav-group { display: contents; }
-  .supervisor-nav-heading { display: none; }
-  .supervisor-nav-link { flex: 0 0 auto; min-height: 32px; padding: 5px 8px; font-size: 9px; }
-  .supervisor-nav-link > span { width: auto; }
   .supervisor-topbar { min-height: auto; padding: 10px 13px; }
   .supervisor-topbar-actions { gap: 6px; }
   .supervisor-online { display: none; }
@@ -683,7 +675,7 @@
 
 @media (max-width: 520px) {
   .supervisor-dashboard-metrics { gap: 8px; }
-  .supervisor-dashboard-metric { min-height: 158px; padding: 12px; border-radius: 12px; }
+  .supervisor-dashboard-metric { min-height: 0; padding: 11px; border-radius: 12px; }
   .supervisor-dashboard-metric > p { margin-top: 10px; font-size: 9px; }
   .supervisor-dashboard-metric > strong { font-size: 21px; }
   .supervisor-dashboard-metric > strong.supervisor-dashboard-currency { font-size: 15px; }
@@ -708,6 +700,9 @@
   .supervisor-dashboard-request-value { grid-column: 2; grid-row: 2; }
   .supervisor-dashboard-request-actions { grid-column: 2; grid-row: 3; }
   .supervisor-dashboard-request-actions .supervisor-button { flex: 1; }
+  .supervisor-dashboard-boundary { align-items: flex-start; flex-direction: column; padding: 13px; }
+  .supervisor-dashboard-boundary .supervisor-button { width: 100%; }
+  .owner-workspace .supervisor-nav-link { min-height: 40px; }
   .supervisor-dashboard-side-column { grid-template-columns: 1fr; }
   .supervisor-dashboard-side-column .supervisor-dashboard-panel:last-child { grid-column: auto; }
   .supervisor-dashboard-boundary { align-items: flex-start; flex-wrap: wrap; padding: 12px; }
